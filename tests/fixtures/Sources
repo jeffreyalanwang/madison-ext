@@ -1,5 +1,5 @@
 +++
-package_names: ["0ad-data", "0install-solver"]
+package_names = ["0ad-data", "0install-solver"]
 maintainer_example = "Debian Games Team <pkg-games-devel@lists.alioth.debian.org>"
 +++
 Package: 0ad-data

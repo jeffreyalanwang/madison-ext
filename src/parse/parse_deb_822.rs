@@ -138,17 +138,20 @@ pub fn parse_deb_822(
     file: impl AsyncRead,
 ) -> impl Stream<Item = Deb822Entry> {
     let lines_try_stream = BufReader::new(file).lines();
-    let lines_filtered_stream = lines_try_stream.filter_map(async |x| x.ok());
-    parse_deb_822_lines(lines_filtered_stream)
+    let lines_stream = lines_try_stream.filter_map(async |x| x.ok());
+    parse_deb_822_lines(lines_stream)
 }
 
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::data_file;
+    use crate::test_fixtures::unpack_data_file;
 
     #[tokio::test]
     async fn no_blank_keys_or_empty_values_for_valid_input() {
-        let (_metadata, release_file) = data_file("Release").await.unwrap();
+        unpack_data_file!(
+            release_file, "Release";
+        );
 
         let document = parse_deb_822(release_file);
 

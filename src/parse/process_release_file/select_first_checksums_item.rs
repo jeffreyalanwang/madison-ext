@@ -1,7 +1,7 @@
 use futures::Stream;
 use std::pin::pin;
 use stream_find::StreamFind;
-use crate::parse::parse_deb_822::{parse_deb_822, Deb822Entry, Deb822Value};
+use crate::parse::parse_deb_822::{Deb822Entry, Deb822Value};
 
 const RELEASE_FILE_SUM_KEYS: [&str; 3] = ["MD5Sum", "SHA1", "SHA256"];
 
@@ -28,12 +28,14 @@ pub async fn select_first_checksums_item(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::data_file;
+    use crate::{parse::parse_deb_822::parse_deb_822, test_fixtures::unpack_data_file};
 
     #[tokio::test]
     async fn finds_first_value() {
-        let (metadata, release_file) = data_file("Release").await.unwrap();
-        let first_sum_type_len: usize = metadata["first_sum_type_len"].clone().deserialize_into().unwrap();
+        unpack_data_file!(
+            release_file, "Release";
+            first_sum_type_len: usize;
+        );
 
         let document = parse_deb_822(release_file);
 

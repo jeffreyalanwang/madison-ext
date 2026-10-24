@@ -1,4 +1,4 @@
-use futures::{Stream, StreamExt};
+use futures::Stream;
 use reqwest::Url;
 
 mod strip_release_file_basename;
@@ -23,7 +23,7 @@ use crate::parse::parse_deb_822::parse_deb_822_lines;
 /// * url: The URL of the Release file or its parent directory.
 ///
 /// Returns empty vector if none were found.
-pub async fn process_release_file(
+pub async fn process_release_file_lines(
     file: impl Stream<Item = String>,
     url: Url,
 ) -> Vec<ReleaseFileRef> {
@@ -51,22 +51,22 @@ pub async fn process_release_file(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::data_file;
-    use futures::AsyncBufReadExt;
+    use crate::test_fixtures::unpack_data_file;
+    use futures::{AsyncBufReadExt, StreamExt};
     use futures::io::BufReader;
-    use serde_value::Value;
 
     #[tokio::test]
     async fn it_works() {
-        let (metadata, inrelease_file) = data_file("InRelease").await.unwrap();
-        let source_url = if let Value::String(ref s) = metadata["source_url"] {
-            Url::parse(s).unwrap()
-        } else {
-            panic!("Expected source_url to be a string")
-        };
-        let inrelease_file_lines = BufReader::new(inrelease_file).lines().filter_map(async |x| x.ok());
+        unpack_data_file!(
+            inrelease_file_lines, "InRelease", |inrelease_file| {
+                BufReader::new(inrelease_file)
+                .lines()
+                .filter_map(async |x| x.ok())
+            };
+            source_url: Url, |url: String| url.parse().unwrap();
+        );
 
-        let result = process_release_file(
+        let result = process_release_file_lines(
             inrelease_file_lines,
             source_url,
         ).await;

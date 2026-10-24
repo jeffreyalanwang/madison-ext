@@ -47,3 +47,27 @@ pub async fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, im
 
     Ok((metadata, file.compat()))
 }
+
+macro_rules! unpack_data_file {
+    (
+        $file_var:ident $(: $file_var_type:ty)?, $filename:expr $(, $file_convert_fn:expr)?
+        $(; $key:ident $(: $type:ty)? $(, $convert_fn:expr)? )*
+        $(;)?
+    ) => {
+        #[allow(unused)]
+        let (mut metadata, file) = 
+            $crate::test_fixtures::data_file($filename)
+                .await.unwrap();
+        
+        let $file_var $(: $file_var_type)? = $( ($file_convert_fn) )?(file);
+
+        $(
+            let $key $(: $type)? = $( ($convert_fn) )?(   
+                metadata
+                .remove(stringify!($key)).unwrap()
+                .deserialize_into().unwrap()
+            );
+        )*
+    };
+}
+pub(crate) use unpack_data_file;

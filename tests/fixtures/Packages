@@ -1,5 +1,5 @@
 +++
-package_names: ["0ad-data-common", "lib0install-solver-ocaml"]
+package_names = ["0ad-data-common", "lib0install-solver-ocaml"]
 maintainer_example = "Debian Games Team <pkg-games-devel@lists.alioth.debian.org>"
 +++
 Package: 0ad-data-common
