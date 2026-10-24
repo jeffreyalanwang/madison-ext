@@ -1,7 +1,7 @@
-use crate::parse_deb_822::{Deb822Entry, Deb822Value};
 use futures::Stream;
 use std::pin::pin;
 use stream_find::StreamFind;
+use crate::parse::parse_deb_822::{parse_deb_822, Deb822Entry, Deb822Value};
 
 const RELEASE_FILE_SUM_KEYS: [&str; 3] = ["MD5Sum", "SHA1", "SHA256"];
 
@@ -28,17 +28,7 @@ pub async fn select_first_checksums_item(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse_deb_822::{parse_deb_822, parse_deb_822_lines};
-    use crate::process_release_file::{process_release_file, ReleaseFileRef};
-    use crate::process_release_file::select_first_checksums_item::select_first_checksums_item;
     use crate::test_fixtures::data_file;
-    use futures::AsyncBufReadExt;
-    use futures::io::BufReader;
-    use reqwest::Url;
-    use serde_value::Value;
-    use futures::StreamExt;
-    use crate::process_release_file::strip_inrelease_metadata::strip_inrelease_metadata;
-    use crate::process_release_file::strip_release_file_basename::strip_release_file_basename;
 
     #[tokio::test]
     async fn finds_first_value() {

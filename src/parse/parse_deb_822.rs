@@ -1,6 +1,6 @@
 use futures::io::{AsyncBufReadExt, BufReader};
 use futures::stream::FusedStream;
-use futures::{AsyncRead, FutureExt, Stream, StreamExt};
+use futures::{AsyncRead, Stream, StreamExt};
 use pin_project::pin_project;
 use std::pin::Pin;
 use std::task::{Context, Poll, ready};
@@ -145,9 +145,6 @@ pub fn parse_deb_822(
 mod tests {
     use super::*;
     use crate::test_fixtures::data_file;
-    use std::future;
-    use std::pin::pin;
-    use stream_find::StreamFind;
 
     #[tokio::test]
     async fn no_blank_keys_or_empty_values_for_valid_input() {

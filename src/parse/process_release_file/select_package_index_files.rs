@@ -1,4 +1,4 @@
-use crate::process_release_file::ReleaseFileRef;
+use crate::parse::process_release_file::ReleaseFileRef;
 
 const PACKAGE_INDEX_FILE_STEMS: [&str; 2] = ["Packages", "Sources"];
 const SUPPORTED_PACKAGE_INDEX_FILE_EXTENSIONS: [&str; 3] = [".xz", ".gz", ""];

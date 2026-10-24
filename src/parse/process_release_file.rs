@@ -1,7 +1,5 @@
-use crate::parse_deb_822::parse_deb_822_lines;
 use futures::{Stream, StreamExt};
 use reqwest::Url;
-use stream_find::StreamFind;
 
 mod strip_release_file_basename;
 mod strip_inrelease_metadata;
@@ -9,12 +7,15 @@ mod release_file_ref;
 mod select_first_checksums_item;
 mod select_package_index_files;
 
-use crate::process_release_file::select_first_checksums_item::select_first_checksums_item;
-use crate::process_release_file::strip_inrelease_metadata::strip_inrelease_metadata;
-use crate::process_release_file::strip_release_file_basename::strip_release_file_basename;
-pub use release_file_ref::ReleaseFileRef;
+use select_first_checksums_item::select_first_checksums_item;
+use strip_inrelease_metadata::strip_inrelease_metadata;
+use strip_release_file_basename::strip_release_file_basename;
+use release_file_ref::ReleaseFileRef;
+use crate::parse::parse_deb_822::parse_deb_822_lines;
 
-/// Read the repository's top-level Release or InRelease file.
+/// Read the repository's top-level Release or InRelease file;
+/// extracts the full URLs and file hashes for the package
+/// index files.
 ///
 /// # Arguments
 /// * file: The exact contents of the Release of InRelease file,

@@ -16,8 +16,7 @@ pub fn strip_release_file_basename(url: Url) -> Url {
 
 #[cfg(test)]
 mod tests {
-    use crate::process_release_file::strip_release_file_basename;
-    use crate::process_release_file::*;
+    use super::*;
     use reqwest::Url;
 
     #[test]

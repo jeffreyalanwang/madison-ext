@@ -1,5 +1,5 @@
 use futures::AsyncRead;
-use metadata_gen::{detect_front_matter, extract_typed};
+use metadata_gen::{detect_front_matter, extract_typed, MetadataError};
 use serde_value::Value;
 use std::collections::HashMap;
 use std::io::SeekFrom;
@@ -8,6 +8,7 @@ use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::compat::TokioAsyncReadCompatExt;
 
+/// Read a file and/or header data from `/tests/fixtures`.
 pub async fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, impl AsyncRead), Box<dyn std::error::Error>> {
     let file_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
@@ -24,15 +25,20 @@ pub async fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, im
     );
     file.read_to_string(&mut content).await?;
 
-    let metadata = extract_typed(&content)?;
+    let metadata = match extract_typed(&content) {
+        Ok(metadata) => metadata,
+        Err(MetadataError::ExtractionError { message: _message }) => HashMap::new(), // if no metadata, empty hashmap
+        Err(e) => return Err(e.into()),
+    };
     let front_matter_size = detect_front_matter(&content)
-        .map(|(_, _, size)| size.try_into())
-        .ok_or("No front matter in file")??;
+        .map(|(_, _, size)| size)
+        .unwrap_or(0) // if no metadata, read file from start
+        .try_into()?;
 
     // Seek the file to the first body position (skipping the first newline)
     let buf = &mut [0u8; 2];
     file.seek(SeekFrom::Start(front_matter_size)).await?;
-    let _ = file.read_exact(buf).await; // fine if we didn't read all 2 chars
+    let _ = file.read_exact(buf).await; // fine if we didn't read all 2 chars; initialized null bytes validate correctly
     file.seek(match buf {
         [b'\n', ..   ] =>   SeekFrom::Start(front_matter_size + 1),
         [b'\r', b'\n'] =>   SeekFrom::Start(front_matter_size + 2),
