@@ -1,0 +1,57 @@
++++
+package_names: ["0ad-data", "0install-solver"]
+maintainer_example = "Debian Games Team <pkg-games-devel@lists.alioth.debian.org>"
++++
+Package: 0ad-data
+Binary: 0ad-data, 0ad-data-common
+Version: 0.27.0-1
+Maintainer: Debian Games Team <pkg-games-devel@lists.alioth.debian.org>
+Uploaders: Vincent Cheng <vcheng@debian.org>, Ludovic Rousseau <rousseau@debian.org>
+Build-Depends: debhelper-compat (= 13), dpkg-dev (>= 1.15.5)
+Architecture: all
+Standards-Version: 4.7.0
+Format: 3.0 (quilt)
+Files:
+ 90187382d5ac28d155e612e5d551ebf7 2033 0ad-data_0.27.0-1.dsc
+ e899afc9a5583570069d5ef3ce248f27 1367701984 0ad-data_0.27.0.orig.tar.xz
+ 9e1468ae6091ea1b106377fc410f6b40 13496 0ad-data_0.27.0-1.debian.tar.xz
+Vcs-Browser: https://salsa.debian.org/games-team/0ad-data
+Vcs-Git: https://salsa.debian.org/games-team/0ad-data.git
+Checksums-Sha256:
+ 3c00d1daa8c289583401bd609b91392347fda1a2bd60c5016f144868b05fcf77 2033 0ad-data_0.27.0-1.dsc
+ 3e48855ab8e1ef81270338462c8270b015213f14f5e054aab92ad74d5ea59dea 1367701984 0ad-data_0.27.0.orig.tar.xz
+ a7457dbfcec1dea53e6a88c326fc51543cc74926a5cd1c89982770d4bef776bb 13496 0ad-data_0.27.0-1.debian.tar.xz
+Homepage: https://play0ad.com/
+Package-List:
+ 0ad-data deb games optional arch=all
+ 0ad-data-common deb games optional arch=all
+Directory: pool/main/0/0ad-data
+Priority: source
+Section: games
+
+Package: 0install-solver
+Binary: lib0install-solver-ocaml-dev, lib0install-solver-ocaml
+Version: 2.18-1
+Maintainer: Debian OCaml Maintainers <debian-ocaml-maint@lists.debian.org>
+Uploaders: Stéphane Glondu <glondu@debian.org>
+Build-Depends: debhelper-compat (= 13), ocaml, ocaml-dune, libounit-ocaml-dev <!nocheck>, dh-ocaml (>= 2)
+Architecture: any
+Standards-Version: 4.7.0
+Format: 3.0 (quilt)
+Files:
+ add6dbb66fb108533e8652d485d5c557 1843 0install-solver_2.18-1.dsc
+ 030edc9b1d3676c06d51397ffb5a737d 452385 0install-solver_2.18.orig.tar.bz2
+ 0d82a2013e8382bb52f7052cb8bef973 1744 0install-solver_2.18-1.debian.tar.xz
+Vcs-Browser: https://salsa.debian.org/ocaml-team/0install-solver
+Vcs-Git: https://salsa.debian.org/ocaml-team/0install-solver.git
+Checksums-Sha256:
+ b6592bf1b73d324cdbca7e309443f84459fc19e4d8a875b6c359e23a7a6be75a 1843 0install-solver_2.18-1.dsc
+ 648c4b318c1a26dfcb44065c226ab8ca723795924ad80a3bf39ae1ce0e9920c3 452385 0install-solver_2.18.orig.tar.bz2
+ fa9f2ab083d18eaa80a9371d2d973270e9825f853411ce1e964aacad13ee5a5b 1744 0install-solver_2.18-1.debian.tar.xz
+Homepage: https://docs.0install.net/developers/solver/
+Package-List:
+ lib0install-solver-ocaml deb ocaml optional arch=any
+ lib0install-solver-ocaml-dev deb ocaml optional arch=any
+Directory: pool/main/0/0install-solver
+Priority: optional
+Section: misc
