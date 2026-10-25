@@ -145,12 +145,12 @@ pub fn parse_deb_822(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::unpack_data_file;
+    use crate::test_fixtures::{file_to_async_read, unpack_data_file};
 
     #[tokio::test]
     async fn no_blank_keys_or_empty_values_for_valid_input() {
         unpack_data_file!(
-            release_file, "Release";
+            release_file, "Release", file_to_async_read;
         );
 
         let document = parse_deb_822(release_file);

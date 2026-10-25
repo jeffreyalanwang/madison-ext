@@ -15,17 +15,12 @@ pub fn strip_inrelease_metadata(file: impl Stream<Item = String>) -> impl Stream
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::unpack_data_file;
-    use futures::io::{AsyncBufReadExt, BufReader};
+    use crate::test_fixtures::{file_to_async_lines, unpack_data_file};
 
     #[tokio::test]
     async fn strips_gpg_data() {
         unpack_data_file!(
-            inrelease_file_lines, "InRelease", |inrelease_file| {
-                BufReader::new(inrelease_file)
-                .lines()
-                .filter_map(async |x| x.ok())
-            };
+            inrelease_file_lines, "InRelease", file_to_async_lines;
             message_line_count: usize;
         );
 

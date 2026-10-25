@@ -1,29 +1,26 @@
-use futures::AsyncRead;
+use futures::{AsyncBufReadExt, AsyncRead, Stream, StreamExt};
+use futures::io::AllowStdIo;
 use metadata_gen::{detect_front_matter, extract_typed, MetadataError};
 use serde_value::Value;
-use std::collections::HashMap;
-use std::io::SeekFrom;
+use std::{collections::HashMap, fs::File};
+use std::io::{BufRead, Read, Seek, SeekFrom};
 use std::path::PathBuf;
-use tokio::fs::File;
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
-use tokio_util::compat::TokioAsyncReadCompatExt;
 
 /// Read a file and/or header data from `/tests/fixtures`.
-pub async fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, impl AsyncRead), Box<dyn std::error::Error>> {
+pub fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, impl Read), Box<dyn std::error::Error>> {
     let file_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(filename);
-    let mut file = File::open(file_path).await?;
+    let mut file = File::open(file_path)?;
 
     // Read the entire file as a single string, temporarily, so that we can call
     // extract_typed and detect_front_matter
     let mut content = String::with_capacity(
         file.metadata()
-        .await
         .map(|m| usize::try_from(m.len()).unwrap_or(usize::MAX))
         .unwrap_or(0)
     );
-    file.read_to_string(&mut content).await?;
+    file.read_to_string(&mut content)?;
 
     let metadata = match extract_typed(&content) {
         Ok(metadata) => metadata,
@@ -37,15 +34,15 @@ pub async fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, im
 
     // Seek the file to the first body position (skipping the first newline)
     let buf = &mut [0u8; 2];
-    file.seek(SeekFrom::Start(front_matter_size)).await?;
-    let _ = file.read_exact(buf).await; // fine if we didn't read all 2 chars; initialized null bytes validate correctly
+    file.seek(SeekFrom::Start(front_matter_size))?;
+    let _ = file.read_exact(buf); // fine if we didn't read all 2 chars; initialized null bytes validate correctly
     file.seek(match buf {
         [b'\n', ..   ] =>   SeekFrom::Start(front_matter_size + 1),
         [b'\r', b'\n'] =>   SeekFrom::Start(front_matter_size + 2),
         _              =>   SeekFrom::Start(front_matter_size    ),
-    }).await?;
+    })?;
 
-    Ok((metadata, file.compat()))
+    Ok((metadata, file))
 }
 
 macro_rules! unpack_data_file {
@@ -56,8 +53,7 @@ macro_rules! unpack_data_file {
     ) => {
         #[allow(unused)]
         let (mut metadata, file) = 
-            $crate::test_fixtures::data_file($filename)
-                .await.unwrap();
+            $crate::test_fixtures::data_file($filename).unwrap();
         
         let $file_var $(: $file_var_type)? = $( ($file_convert_fn) )?(file);
 
@@ -71,3 +67,20 @@ macro_rules! unpack_data_file {
     };
 }
 pub(crate) use unpack_data_file;
+
+pub fn file_to_async_read(file: impl Read) -> impl AsyncRead {
+    AllowStdIo::new(file)
+}
+
+pub fn file_to_lines(file: impl Read) -> Vec<String> {
+    std::io::BufReader::new(file)
+        .lines()
+        .filter_map(Result::ok)
+        .collect()
+}
+
+pub fn file_to_async_lines(file: impl Read) -> impl Stream<Item = String> {
+    futures::io::BufReader::new(file_to_async_read(file))
+        .lines()
+        .filter_map(async |x| x.ok())
+}

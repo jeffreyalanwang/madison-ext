@@ -10,6 +10,7 @@ mod select_package_index_files;
 use select_first_checksums_item::select_first_checksums_item;
 use strip_inrelease_metadata::strip_inrelease_metadata;
 use strip_release_file_basename::strip_release_file_basename;
+use select_package_index_files::select_package_index_files;
 use release_file_ref::ReleaseFileRef;
 use crate::parse::parse_deb_822::parse_deb_822_lines;
 
@@ -27,7 +28,11 @@ pub async fn process_release_file_lines(
     file: impl Stream<Item = String>,
     url: Url,
 ) -> Vec<ReleaseFileRef> {
-    let url = strip_release_file_basename(url);
+    let url = {
+        let mut url = url.clone();
+        strip_release_file_basename(&mut url);
+        url
+    };
     let file = strip_inrelease_metadata(file);
 
     let document = parse_deb_822_lines(file);
@@ -43,7 +48,7 @@ pub async fn process_release_file_lines(
 
     let entries = ReleaseFileRef::from_entries(&url, entries_raw);
 
-    let entries_filtered = select_package_index_files::select_package_index_files(entries);
+    let entries_filtered = select_package_index_files(entries, |obj| &obj.url);
 
     entries_filtered
 }
@@ -51,18 +56,12 @@ pub async fn process_release_file_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::unpack_data_file;
-    use futures::{AsyncBufReadExt, StreamExt};
-    use futures::io::BufReader;
+    use crate::test_fixtures::{file_to_async_lines, unpack_data_file};
 
     #[tokio::test]
-    async fn it_works() {
+    async fn yields_any_values() {
         unpack_data_file!(
-            inrelease_file_lines, "InRelease", |inrelease_file| {
-                BufReader::new(inrelease_file)
-                .lines()
-                .filter_map(async |x| x.ok())
-            };
+            inrelease_file_lines, "InRelease", file_to_async_lines;
             source_url: Url, |url: String| url.parse().unwrap();
         );
 
@@ -73,5 +72,26 @@ mod tests {
 
         println!("{:#?}", result);
         assert!(!result.is_empty())
+    }
+
+    #[tokio::test]
+    async fn urls_processed_correctly() {
+        unpack_data_file!(
+            inrelease_file_lines, "InRelease", file_to_async_lines;
+            source_url: Url, |url: String| url.parse().unwrap();
+        );
+
+        let result = process_release_file_lines(
+            inrelease_file_lines,
+            source_url,
+        ).await;
+
+        assert!(result.iter().any(|x| 
+            x.url.as_str() == "https://deb.debian.org/debian/dists/trixie/contrib/source/Sources.xz"
+        ));
+
+        assert!(!result.iter().any(|x| 
+            x.url.as_str() == "https://deb.debian.org/debian/dists/trixie/contrib/Contents-all"
+        ));
     }
 }

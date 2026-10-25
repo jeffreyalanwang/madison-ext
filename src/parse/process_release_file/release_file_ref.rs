@@ -18,6 +18,8 @@ impl ReleaseFileRef {
     /// ```
     fn from_entry(parent_dir_url: &Url, entry: &[String]) -> Option<Self> {
         if let [hash, _size, path] = entry {
+            debug_assert!(parent_dir_url.as_str().ends_with("/"));
+            debug_assert!(!path.starts_with("/"));
             Some(Self {
                 hash: hash.into(),
                 url: parent_dir_url.join(path).unwrap(),

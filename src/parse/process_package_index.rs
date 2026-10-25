@@ -40,7 +40,7 @@ pub fn process_package_index(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::unpack_data_file;
+    use crate::test_fixtures::{file_to_async_read, unpack_data_file};
     use std::pin::pin;
     use futures::AsyncReadExt;
     use test_case::test_case;
@@ -50,7 +50,7 @@ mod tests {
     #[tokio::test]
     async fn test_len_and_contains(filename: &str) {
         unpack_data_file!(
-            file, filename;
+            file, filename, file_to_async_read;
             maintainer_example: String;
             package_names: Vec<String>;
         );
