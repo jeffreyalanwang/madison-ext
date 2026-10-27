@@ -132,28 +132,18 @@ pub fn parse_deb_822_lines(
     }
 }
 
-/// Reads `file` as a single Deb822 entry.
-/// On error, stops parsing.
-pub fn parse_deb_822(
-    file: impl AsyncRead,
-) -> impl Stream<Item = Deb822Entry> {
-    let lines_try_stream = BufReader::new(file).lines();
-    let lines_stream = lines_try_stream.filter_map(async |x| x.ok());
-    parse_deb_822_lines(lines_stream)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::{file_to_async_read, unpack_data_file};
+    use crate::test_fixtures::{file_to_async_lines, unpack_data_file};
 
     #[tokio::test]
     async fn no_blank_keys_or_empty_values_for_valid_input() {
         unpack_data_file!(
-            release_file, "Release", file_to_async_read;
+            release_file_lines, "Release", file_to_async_lines;
         );
 
-        let document = parse_deb_822(release_file);
+        let document = parse_deb_822_lines(release_file_lines);
 
         let all_keys_populated = document
             .inspect(|x| println!("{:#?}", x))

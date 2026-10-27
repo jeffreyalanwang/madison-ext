@@ -28,16 +28,14 @@ pub async fn select_first_checksums_item(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{parse::parse_deb_822::parse_deb_822, test_fixtures::{file_to_async_read, unpack_data_file}};
+    use crate::{parse::parse_deb_822::parse_deb_822_lines, test_fixtures::{file_to_async_lines, unpack_data_file}};
 
     #[tokio::test]
     async fn finds_first_value() {
         unpack_data_file!(
-            release_file, "Release", file_to_async_read;
+            document, "Release", |file| parse_deb_822_lines(file_to_async_lines(file));
             first_sum_type_len: usize;
         );
-
-        let document = parse_deb_822(release_file);
 
         let result = select_first_checksums_item(document)
             .await

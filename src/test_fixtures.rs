@@ -75,12 +75,12 @@ pub fn file_to_async_read(file: impl Read) -> impl AsyncRead {
 pub fn file_to_lines(file: impl Read) -> Vec<String> {
     std::io::BufReader::new(file)
         .lines()
-        .filter_map(Result::ok)
+        .map(Result::unwrap)
         .collect()
 }
 
 pub fn file_to_async_lines(file: impl Read) -> impl Stream<Item = String> {
     futures::io::BufReader::new(file_to_async_read(file))
         .lines()
-        .filter_map(async |x| x.ok())
+        .map(Result::unwrap)
 }

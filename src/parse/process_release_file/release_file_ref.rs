@@ -1,4 +1,4 @@
-use reqwest::Url;
+use reqwest::{IntoUrl, Url};
 
 /// Represents a file specified to exist by a Release file.
 ///
