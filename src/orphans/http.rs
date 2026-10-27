@@ -1,15 +1,10 @@
-use std::fmt::Debug;
-use std::pin::Pin;
 use std::sync::LazyLock;
-use std::task::{Context, Poll, ready};
-use futures::{Stream, TryStream};
-use pin_project::pin_project;
 use reqwest::Client;
 use reqwest::{Response, StatusCode, Url};
 
 use crate::orphans::response_ext::ResponseExt;
 use crate::orphans::select_package_index_files::select_package_index_files;
-use crate::orphans::try_stream_handler::with_handled_stream;
+use crate::orphans::try_stream_handler::{TryStreamExt};
 use crate::parse::process_release_file::process_release_file_lines;
 use crate::parse::process_release_file::ReleaseFileRef;
 
@@ -28,7 +23,7 @@ const PREFERRED_RELEASE_FILE_BASENAMES: [&str; 2] = ["Release", "InRelease"];
 ///     $url, $url/dist/, 
 ///     [$parent_dir_url, $parent_dir_url/dist/], 
 ///     $longest_parent_or_grandparent_dir_url/dist
-fn guess_dir_containing_release_file(mut url: Url) -> impl IntoIterator<Item = Url> {
+fn guess_dir_containing_release_file(url: Url) -> impl IntoIterator<Item = Url> {
     let url_and_parent = 
         if let Some(basename) = url.path_segments().unwrap().last() 
             && !basename.is_empty() 
@@ -99,11 +94,9 @@ async fn try_fetch_and_process_release_file(url: Url) -> Result<Vec<ReleaseFileR
     let file_list = match http_result {
         Err(error) => Err(error),
         Ok(lines_try_stream) =>
-            with_handled_stream(
-                lines_try_stream,
-                async |st| 
-                    process_release_file_lines(st, url).await
-            ).await,
+            lines_try_stream.try_consume(|st|
+                process_release_file_lines(st, url)
+            ).await
     };
 
     match file_list {

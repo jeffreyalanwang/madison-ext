@@ -1,6 +1,5 @@
-use futures::io::{AsyncBufReadExt, BufReader};
 use futures::stream::FusedStream;
-use futures::{AsyncRead, Stream, StreamExt};
+use futures::{Stream, StreamExt};
 use pin_project::pin_project;
 use std::pin::Pin;
 use std::task::{Context, Poll, ready};

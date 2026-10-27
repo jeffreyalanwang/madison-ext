@@ -33,11 +33,11 @@ struct RunArgs {
     source_and_binary: bool,
 }
 
-fn suggest<const ALLOW_NETWORK_REQUESTS: bool>(args: SuggestArgs<ALLOW_NETWORK_REQUESTS>, suggest: Suggestable) {
+fn suggest<const ALLOW_NETWORK_REQUESTS: bool>(_args: SuggestArgs<ALLOW_NETWORK_REQUESTS>, _suggest: Suggestable) {
     
 }
 
-fn run(args: RunArgs) {
+fn run(_args: RunArgs) {
 
 }
 
