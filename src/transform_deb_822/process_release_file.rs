@@ -1,21 +1,23 @@
 use futures::Stream;
 use reqwest::Url;
 
-mod strip_release_file_basename;
 mod strip_inrelease_metadata;
 mod release_file_ref;
 mod select_first_checksums_item;
+mod select_package_index_files;
 
-use crate::parse::parse_deb_822::parse_deb_822_lines;
+use crate::transform_deb_822::parse_deb_822::parse_deb_822_lines;
+use crate::orphans::strip_release_file_basename::strip_release_file_basename;
 use select_first_checksums_item::select_first_checksums_item;
 use strip_inrelease_metadata::strip_inrelease_metadata;
-use strip_release_file_basename::strip_release_file_basename;
+use select_package_index_files::select_package_index_files;
 
 pub use release_file_ref::ReleaseFileRef;
 
 /// Read the repository's top-level Release or InRelease file;
 /// extracts the full URLs and file hashes specified, using
-/// the first file hash algorithm listed in the file.
+/// the first file hash algorithm listed in the file. 
+/// Finally, they are filtered to only the package index files.
 ///
 /// # Arguments
 /// * file: The exact contents of the Release or InRelease file,
@@ -23,7 +25,7 @@ pub use release_file_ref::ReleaseFileRef;
 /// * url: The URL of the Release file or its parent directory.
 ///
 /// Returns empty if none were found.
-pub async fn process_release_file_lines(
+pub async fn release_file_lines_to_package_index_refs(
     file: impl Stream<Item = String>,
     mut url: Url,
 ) -> Vec<ReleaseFileRef> {
@@ -42,7 +44,7 @@ pub async fn process_release_file_lines(
 
     let entries = ReleaseFileRef::from_entries(&url, entries_raw);
 
-    entries.collect::<Vec<_>>()
+    select_package_index_files(entries, |x| &x.url)
 }
 
 #[cfg(test)]
@@ -57,7 +59,7 @@ mod tests {
             source_url: Url, |url: String| url.parse().unwrap();
         );
 
-        let result: Vec<_> = process_release_file_lines(
+        let result: Vec<_> = release_file_lines_to_package_index_refs(
             inrelease_file_lines,
             source_url,
         ).await.into_iter().collect();
@@ -73,7 +75,7 @@ mod tests {
             source_url: Url, |url: String| url.parse().unwrap();
         );
 
-        let result = process_release_file_lines(
+        let result = release_file_lines_to_package_index_refs(
             inrelease_file_lines,
             source_url,
         ).await;
