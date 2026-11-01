@@ -15,141 +15,98 @@ use tokio::task::spawn_blocking;
 use crate::cache::path_rules::{PackageIndexCachePath, PathRules};
 use crate::transform_deb_822::process_release_file::ReleaseFileRef;
 
+mod path_rules;
+mod orm;
 pub mod release_file_cache;
-pub mod path_rules;
 
 /// Max time the last web response from an external host can be reused.
 const MAX_CACHE_AGE: Duration = Duration::from_mins(1);
 
-/// Create a file at the requested path, acquiring an exclusive lock
-/// before any other processes can get a read lock on the uninitialized file,
-/// and call `init` to write initial contents.
-/// Then, return the file, opened with a read lock.
+/// Try to open the provided path as a Tokio file with a read lock.
 /// 
-/// If the file is created by someone else first, skip calling `init`
-/// and return the file with acquired read lock.
-fn create_file_exclusive(path: impl AsRef<Path>, init: impl FnOnce(&std::fs::File)) -> io::Result<std::fs::File> {
-    let tmp_file = std::fs::File::options()
-        .write(true)
-        .custom_flags(O_TMPFILE)
-        .open(&path)?;
-
-    if let Err(error) = linkat(
-        tmp_file.as_fd(), "",
-        AT_FDCWD, path.as_ref(),
-        AtFlags::AT_EMPTY_PATH,
-    ) {
-        return if error == EEXIST {
-            drop(tmp_file);
-            std::fs::File::open(path)
-        } else {
-            Err(error.into())
+/// Returns Ok(None) if the file does not exist.
+async fn open_with_read_lock(path: &impl AsRef<Path>) -> Result<Option<tokio::fs::File>> {
+    spawn_blocking(|| {
+        match File::open(path) {
+            Ok(file) => {
+                file.lock_shared();
+                Ok(Some(file.into()))
+            }
+            Err(error) if error.kind() == NotFound => {
+                Ok(None)
+            } 
+            Err(error) => {
+                Err(error)
+            }
         }
-    }
-
-    init(&tmp_file);
-    return Ok(tmp_file);
+    }).await?
 }
 
-pub async fn delete_file_and_empty_parents(cfg: &PathRules, path: impl AsRef<Path>) -> io::Result<()> {
-    let canonical_file = path.as_ref().canonicalize();
-    let mut path = canonical_file.as_deref().unwrap_or(path.as_ref());
+/// Open or initialize a file at a given path, 
+/// and return it opened with a read lock.
+/// 
+/// If the file does not yet exist, create it, open a write lock,
+/// and run an async initialization block on it. Downgrades to
+/// a read lock (by reopening) and then returns a handle to the 
+/// file.
+/// 
+/// This prevents multiple initializers, and also ensures that
+/// readers wait until the initializer completes.
+async fn open_or_init_exclusive(path: impl AsRef<Path>, init: impl AsyncFnOnce(&tokio::fs::File) -> io::Result<()>) -> io::Result<tokio::fs::File> {
 
-    tokio::fs::remove_file(path).await?;
+    if let Some(file) = open_with_read_lock(&path).await? {
+        return Ok(file);
+    }
+
+    let tmp_file = match spawn_blocking(|| {
+        let file = std::fs::File::options()
+            .write(true)
+            .custom_flags(O_TMPFILE)
+            .open(&path)?;
+
+        file.lock(); // get write lock BEFORE linking to path
+
+        match linkat(
+            file.as_fd(), "",
+            AT_FDCWD, path.as_ref(),
+            AtFlags::AT_EMPTY_PATH,
+        ) {
+            Ok(_) => Ok(Some(file)),
+            Err(error) if error.kind() == AlreadyExists => Ok(None),
+            Err(error) => Err(error),
+        }
+    }).await?? {
+        Some(file) => file,
+
+        // If the file is created by someone else first, 
+        // skip calling `init`, implicitly drop the tmp_file,
+        // and return the file with acquired read lock.
+        None => return Ok(open_with_read_lock(&path).await?.unwrap()),
+    }.into();
+
+    // Initialize with caller-provided lambda.
+    let guard = CallOnDrop(|| { std::fs::remove_file(path) });
+    init(&tmp_file).await?;
+    guard.forget();
+
+    // Reopen with read-only (shared) lock, and return.
+    drop(tmp_file);
+    let file = open_with_read_lock(&path).await?.unwrap();
+    return Ok(file);
     
-    let Some(top_dir_path) = cfg.into_iter()
-        .find(|top_dir_path| path.starts_with(top_dir_path))
-        else { return Ok(()) };
+}
 
-    loop {
-        path = 
-            if let Some(parent) = path.parent() { parent }            
-            else { break };
+struct CallOnDrop<F>(F);
 
-        if !path.starts_with(top_dir_path) || path == top_dir_path { 
-            break;
-        }
-
-        if let Err(_) = tokio::fs::remove_dir(path).await {
-            break;
-        };
+impl CallOnDrop {
+    fn forget(self) {
+        drop(self.0);
+        mem::forget(self)
     }
-
-    Ok(())
 }
 
-/// Open, acquire a read lock, and then ensure the file is still
-/// linked to the requested path. Retry until this is true or an
-/// error occurs.
-/// 
-/// Only useful if potentially concurrent unlinks of the file
-/// occur only after acquiring a write (exclusive) lock on it.
-/// 
-/// **Returns**: a file that, if the above condition is true, is 
-/// linked at `path` and has a read lock.
-pub fn open_with_read_lock(path: impl AsRef<Path>) -> io::Result<std::fs::File> {
-    Ok(loop {
-        let file = std::fs::File::open(&path)?;
-        file.lock_shared();
-        
-        let opened_id = file_ino_id(&file)?;
-        let at_path_id = path_ino_id(&path)?;
-        
-        if opened_id == at_path_id {
-            break file;
-        }
-    })
-}
-
-/// Reopen the file at `path` with a write lock, dropping the read-locked
-/// guard `file`, and check that the new file is the same file as the old
-/// one and still linked at `path`. If the new file does not match or the 
-/// path no longer exists, returns `None`.
-pub fn reopen_with_write_lock(path: impl AsRef<Path>, file: impl Into<File>) -> io::Result<Option<std::fs::File>> {
-    
-    let old_file = file.into();
-    let file_id = file_ino_id(&old_file)?;
-    drop(old_file);
-
-    let new_file = match std::fs::File::open(&path) {
-        Ok(file) 
-            => file,
-        Err(error) if error.kind() == NotFound 
-            => return Ok(None),
-        Err(error) 
-            => return Err(error),
-    };
-
-    if file_id != file_ino_id(&new_file)? {
-        return Ok(None)
+impl Drop for CallOnDrop {
+    fn drop(self) {
+        self.0();
     }
-
-    let at_path_id = match path_ino_id(&path) {
-        Ok(id)
-            => id,
-        Err(error) if error.kind() == NotFound 
-            => return Ok(None),
-        Err(error)
-            => return Err(error),
-    };
-
-    if file_id != at_path_id {
-        return Ok(None)
-    }
-
-    return Ok(Some(new_file))
 }
-
-pub fn file_ino_id(new_file: &File) -> io::Result<FileId> {
-    let metadata = new_file.metadata()?;
-    Ok(FileId(metadata.dev(), metadata.ino()))
-}
-
-pub fn path_ino_id(path: impl AsRef<Path>) -> io::Result<FileId> {
-    let metadata = std::fs::metadata(path)?;
-    Ok(FileId(metadata.dev(), metadata.ino()))
-}
-
-#[derive(PartialEq, Eq, Debug)]
-struct FileId(u64, u64);
-

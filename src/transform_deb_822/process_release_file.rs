@@ -7,7 +7,7 @@ mod select_first_checksums_item;
 mod select_package_index_files;
 
 use crate::transform_deb_822::parse_deb_822::parse_deb_822_lines;
-use crate::orphans::strip_release_file_basename::strip_release_file_basename;
+use crate::util::strip_release_file_basename::strip_release_file_basename;
 use select_first_checksums_item::select_first_checksums_item;
 use strip_inrelease_metadata::strip_inrelease_metadata;
 use select_package_index_files::select_package_index_files;

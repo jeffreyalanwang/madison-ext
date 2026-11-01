@@ -21,26 +21,10 @@ pub fn process_package_index_lines(
     ))
 }
 
-/// See [process_package_index_lines].
-pub fn process_package_index(
-    file: impl AsyncRead,
-) -> impl AsyncBufRead {
-    let lines_try_stream = BufReader::new(file).lines();
-    let lines_stream = lines_try_stream.filter_map(async |x| x.ok());
-
-    let result_lines_stream = process_package_index_lines(lines_stream);
-    StreamReader::new(
-        result_lines_stream.map(|mut line| {
-            line.push('\n');
-            Ok::<Cursor<_>, Error>(Cursor::new(line))
-        })
-    ).compat()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::{file_to_async_read, unpack_data_file};
+    use crate::test_fixtures::{file_to_async_lines, file_to_async_read, unpack_data_file};
     use std::pin::pin;
     use futures::AsyncReadExt;
     use test_case::test_case;
@@ -50,12 +34,12 @@ mod tests {
     #[tokio::test]
     async fn test_len_and_contains(filename: &str) {
         unpack_data_file!(
-            file, filename, file_to_async_read;
+            file, filename, file_to_async_lines;
             maintainer_example: String;
             package_names: Vec<String>;
         );
 
-        let result = process_package_index(file);
+        let result = process_package_index_lines(file);
 
         let result_string: String = {
             let mut s = String::new();

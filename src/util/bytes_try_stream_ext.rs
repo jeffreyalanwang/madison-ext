@@ -2,6 +2,7 @@ use futures::{AsyncBufReadExt as _, Stream, TryStream, TryStreamExt as _, io::Bu
 use tokio_util::bytes::Bytes;
 
 pub trait BytesTryStreamExt<E> {
+    fn into_boxed_buf_read(self) -> impl AsyncBufRead;
     fn lines(self) -> impl Stream<Item = Result<String, E>>;
 }
 
@@ -10,13 +11,15 @@ where
     E: core::error::Error + Send + Sync + 'static,
     T: TryStream<Ok = Bytes, Error = E> 
 {
-
-    fn lines(self) -> impl Stream<Item = Result<String, E>> {
-        let bytes_async_read = self
+    fn into_boxed_buf_read(self) -> impl AsyncBufRead {
+        let async_read = self
             .map_err(std::io::Error::other)
             .into_async_read();
+        BufReader::new(async_read)
+    }
 
-        BufReader::new(bytes_async_read)
+    fn lines(self) -> impl Stream<Item = Result<String, E>> {
+        self.into_boxed_buf_read()
             .lines()
             .map_err(|io_err| io_err.downcast().unwrap())
     }

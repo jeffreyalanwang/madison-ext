@@ -1,14 +1,14 @@
-use futures::Stream;
+use futures::TryStream;
 use futures::stream::FuturesUnordered;
 use reqwest::{Response, StatusCode, Url};
 use stream_find::StreamFind;
 use tokio_util::bytes::Bytes;
 
 use crate::ReleaseCacheResult::{self, NotARepository, Err, Ok};
-use crate::http::HTTP_CLIENT;
+use crate::http::{HTTP_CLIENT};
 use crate::http::etag::select_etag;
-use crate::orphans::bytes_try_stream_ext::BytesTryStreamExt;
-use crate::orphans::try_stream_handler::{TryStreamExt};
+use crate::util::bytes_try_stream_ext::BytesTryStreamExt;
+use crate::util::try_stream_handler::{TryStreamExt};
 use crate::transform_deb_822::process_release_file::ReleaseFileRef;
 use crate::transform_deb_822::process_release_file::release_file_lines_to_package_index_refs;
 
@@ -86,34 +86,28 @@ fn guess_release_file_urls(url: Url) -> impl IntoIterator<Item = Url> {
     })
 }
 
-struct ReleaseFetchData { 
+pub struct ReleaseFetchData { 
     pub url: Url, 
     pub etag: Option<String>, 
-    pub package_index_files: Vec<ReleaseFileRef> ,
+    pub package_index_files: Vec<ReleaseFileRef>,
 }
 pub type ReleaseFetchResult = ReleaseCacheResult<ReleaseFetchData, reqwest::Error>;
 
-pub async fn process_release_file_fetch<St>(url: Url, etag: Option<String>, bytes_stream: St) -> ReleaseFetchResult 
+pub async fn process_release_file_fetch<St>(url: Url, bytes_stream: St) -> ReleaseCacheResult<Vec<ReleaseFileRef>, reqwest::Error> 
 where 
-    St: Stream<Item = Result<Bytes, reqwest::Error>>,
+    St: TryStream<Ok = Bytes, Error = reqwest::Error>,
 {
     match bytes_stream.lines().try_consume(|st|
-        release_file_lines_to_package_index_refs(st, url.clone())
+        release_file_lines_to_package_index_refs(st, url)
     ).await {
         Result::Err(error) => {
-            return ReleaseFetchResult::Err(error)
+            ReleaseCacheResult::Err(error)
         },
         Result::Ok(vec) if vec.is_empty() => {
-            return ReleaseFetchResult::NotARepository
+            ReleaseCacheResult::NotARepository
         }
         Result::Ok(vec) => {
-            Ok(
-                ReleaseFetchData { 
-                    url, 
-                    etag, 
-                    package_index_files: vec,
-                }
-            )
+            Ok(vec)
         }
     }
 }
@@ -146,7 +140,13 @@ async fn try_fetch_and_process_release_file(url: Url) -> ReleaseFetchResult {
     let etag = select_etag(response.headers()).map(ToOwned::to_owned);
     let bytes_stream = response.bytes_stream();
     
-    process_release_file_fetch(url, etag, bytes_stream).await
+    process_release_file_fetch(url.clone(), bytes_stream).await.map(|package_index_files|
+        ReleaseFetchData {
+            url,
+            etag, 
+            package_index_files,
+        }
+    )
 }
 
 /// Try to find the base URL for the release file; if possible,

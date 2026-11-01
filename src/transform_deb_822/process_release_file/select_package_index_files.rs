@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use reqwest::Url;
 
 const PACKAGE_INDEX_FILE_STEMS: [&str; 2] = ["Packages", "Sources"];
-const SUPPORTED_PACKAGE_INDEX_FILE_EXTENSIONS: [&str; 3] = [".xz", ".gz", ""];
+const SUPPORTED_PACKAGE_INDEX_FILE_EXTENSIONS: [&str; 4] = [".xz", ".gz", ".bz2", ""];
 
 /// Returns a priority for the basename's extension (lower is better)
 /// and the extension (including any period).
