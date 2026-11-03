@@ -1,30 +1,34 @@
 use std::future;
-use std::io::{Cursor, Error};
-
 use futures::io::BufReader;
-use futures::{AsyncBufReadExt, AsyncRead, AsyncBufRead, Stream, StreamExt};
-use tokio_util::compat::TokioAsyncReadCompatExt;
-use tokio_util::io::StreamReader;
+use futures::{AsyncBufRead, AsyncBufReadExt, AsyncRead, TryStreamExt as _};
+use crate::util::lines_stream_ext::LinesStreamExt as _;
 
-const PACKAGE_KEY: &str = "Package: ";
-const VERSION_KEY: &str = "Version: ";
+const PRESERVE_KEYS: [&str; 3] = ["Package: ", "Version: ", "Source: "];
 
-/// From a package index file (Packages or Sources; non-compressed),
-/// extract only the package name and version (the only data used by madison-lite).
-pub fn process_package_index_lines(
-    file: impl Stream<Item = String>,
-) -> impl Stream<Item = String> {
-    file.filter(|line: &String| future::ready(
-        line.starts_with(PACKAGE_KEY)
-        || line.starts_with(VERSION_KEY)
-        || line.trim().is_empty()
-    ))
+fn should_take(line: &String) -> bool {
+    PRESERVE_KEYS.iter().any(|key| line.starts_with(key))
+    || line.trim().is_empty()
+}
+
+/// See [process_package_index_lines].
+pub fn process_package_index(
+    file: impl AsyncRead,
+) -> impl AsyncRead + AsyncBufRead {
+    BufReader::new(file)
+        .lines()
+        .try_filter_map(|line|
+            future::ready(Ok(
+                Some(line).filter(should_take)
+            ))
+        )
+        .lines_reader()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::{file_to_async_lines, file_to_async_read, unpack_data_file};
+    use crate::unpack_data_file;
+    use crate::util::test_fixtures::{file_to_async_read};
     use std::pin::pin;
     use futures::AsyncReadExt;
     use test_case::test_case;
@@ -34,12 +38,12 @@ mod tests {
     #[tokio::test]
     async fn test_len_and_contains(filename: &str) {
         unpack_data_file!(
-            file, filename, file_to_async_lines;
+            file, filename, file_to_async_read;
             maintainer_example: String;
             package_names: Vec<String>;
         );
 
-        let result = process_package_index_lines(file);
+        let result = process_package_index(file);
 
         let result_string: String = {
             let mut s = String::new();

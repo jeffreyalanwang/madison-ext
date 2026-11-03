@@ -4,10 +4,11 @@ use reqwest::Url;
 mod strip_inrelease_metadata;
 mod release_file_ref;
 mod select_first_checksums_item;
+mod strip_release_file_basename;
 mod select_package_index_files;
 
 use crate::transform_deb_822::parse_deb_822::parse_deb_822_lines;
-use crate::util::strip_release_file_basename::strip_release_file_basename;
+use strip_release_file_basename::strip_release_file_basename;
 use select_first_checksums_item::select_first_checksums_item;
 use strip_inrelease_metadata::strip_inrelease_metadata;
 use select_package_index_files::select_package_index_files;

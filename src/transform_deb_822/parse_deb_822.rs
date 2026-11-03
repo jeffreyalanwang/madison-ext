@@ -123,10 +123,10 @@ impl<St: FusedStream<Item = String>> Stream for Deb822DocumentStream<St> {
 /// # Arguments
 /// * file: A Stream of lines.
 pub fn parse_deb_822_lines(
-    file: impl Stream<Item = String>,
+    item: impl Stream<Item = String>,
 ) -> impl Stream<Item = Deb822Entry> {
     Deb822DocumentStream {
-        stream: file.fuse(),
+        stream: item.fuse(),
         next_item: None,
     }
 }
@@ -134,7 +134,8 @@ pub fn parse_deb_822_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::{file_to_async_lines, unpack_data_file};
+    use crate::unpack_data_file;
+    use crate::util::test_fixtures::{file_to_async_lines};
 
     #[tokio::test]
     async fn no_blank_keys_or_empty_values_for_valid_input() {

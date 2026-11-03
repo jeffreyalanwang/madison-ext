@@ -1,12 +1,11 @@
 use reqwest::Url;
-use serde::{Deserialize, Serialize};
 
 /// Represents a file specified to exist by a Release file.
 /// 
 /// Used to keep track of `Packages`/`Sources` index files.
 ///
 /// See [ReleaseFileRef::from_entry].
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct ReleaseFileRef {
     pub hash: String,
     pub url: Url,

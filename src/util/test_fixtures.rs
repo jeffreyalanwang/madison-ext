@@ -45,6 +45,36 @@ pub fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, impl Rea
     Ok((metadata, file))
 }
 
+/// Loads a fixture file from `tests/fixtures` and optionally extracts typed
+/// values from its front-matter metadata.
+///
+/// This is intended for tests that need a file plus a few metadata fields from
+/// the same fixture. The first argument binds a variable to the file contents,
+/// optionally converted with a function such as `file_to_async_lines`.
+///
+/// Additional arguments after a semicolon bind metadata keys to their declared
+/// Rust types. Each key is looked up in the fixture metadata, deserialized, and
+/// then removed from the metadata map.
+///
+/// # Usage
+///
+/// ```rust
+/// use crate::test_fixtures::{file_to_async_lines, unpack_data_file};
+/// use reqwest::Url;
+///
+/// unpack_data_file!(
+///     release_file_lines, "Release", file_to_async_lines;
+///     source_url: Url, |url: String| url.parse().unwrap();
+/// );
+///
+/// let _ = release_file_lines;
+/// let _ = source_url;
+/// ```
+///
+/// The file path is resolved relative to the repository's `tests/fixtures`
+/// directory, and the optional conversion function is applied to the raw file
+/// reader before it is bound.
+#[macro_export]
 macro_rules! unpack_data_file {
     (
         $file_var:ident $(: $file_var_type:ty)?, $filename:expr $(, $file_convert_fn:expr)?
@@ -66,7 +96,6 @@ macro_rules! unpack_data_file {
         )*
     };
 }
-pub(crate) use unpack_data_file;
 
 pub fn file_to_async_read(file: impl Read) -> impl AsyncRead {
     AllowStdIo::new(file)

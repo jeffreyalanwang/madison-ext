@@ -1,25 +1,24 @@
 use sea_orm::{ConnectOptions, Database, DatabaseConnection, sqlx::sqlite::SqliteJournalMode};
 use tokio::sync::OnceCell;
-use sea_orm::entity::prelude::*;
-
-use crate::cache::path_rules::get_release_cache_location;
+use crate::cache::path_rules::RELEASE_CACHE_DB;
 
 pub async fn get_db_connection() -> DatabaseConnection {
-    static DB: OnceCell<DatabaseConnection> = OnceCell::new();
+    static DB: OnceCell<DatabaseConnection> = OnceCell::const_new();
 
-    let connection_url = format_args!(
-        "sqlite://{}?mode=rwc", 
-        get_release_cache_location(),
-    );
+    DB.get_or_init(async || {
+        let connection_url = format!(
+            "sqlite://{}?mode=rwc", 
+            RELEASE_CACHE_DB.to_str().unwrap(),
+        );
 
-    let opts = ConnectOptions::new(connection_url)
-        .map_sqlx_sqlite_opts(|sqlite_opts| sqlite_opts
+        let mut opts = ConnectOptions::new(connection_url);
+
+        opts.map_sqlx_sqlite_opts(|sqlite_opts| sqlite_opts
             .journal_mode(SqliteJournalMode::Memory) // just caching purposes
         );
 
-    DB.get_or_init(|| Database::connect(opts))
-        .await
-        .clone()
+        Database::connect(opts).await.unwrap()
+    }).await.clone()
 }
 
 pub mod repo_index {
@@ -57,6 +56,8 @@ pub mod package_index_ref {
     use sea_orm::DeriveEntityModel;
     use sea_orm::entity::prelude::*;
 
+use crate::transform_deb_822::process_release_file::ReleaseFileRef;
+
     #[sea_orm::model]
     #[derive(Clone, Debug, DeriveEntityModel)]
     #[sea_orm(table_name = "package_index_ref")]
@@ -83,5 +84,13 @@ pub mod package_index_ref {
     }
 
     impl ActiveModelBehavior for ActiveModel {}
+
+    impl From<ReleaseFileRef> for ActiveModelEx {
+        fn from(ReleaseFileRef { hash, url }: ReleaseFileRef) -> Self {
+            ActiveModel::builder()
+                .set_hash(hash)
+                .set_url(url)
+        }
+    }
 
 }

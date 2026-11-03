@@ -1631,6 +1631,7 @@ dependencies = [
  "either",
  "futures",
  "metadata-gen",
+ "nix",
  "pin-project",
  "reqwest",
  "sea-orm",

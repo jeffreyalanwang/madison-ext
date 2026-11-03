@@ -1,4 +1,4 @@
-use futures::{AsyncBufReadExt as _, Stream, TryStream, TryStreamExt as _, io::BufReader};
+use futures::{AsyncBufRead, AsyncBufReadExt as _, Stream, TryStream, TryStreamExt as _, io::BufReader};
 use tokio_util::bytes::Bytes;
 
 pub trait BytesTryStreamExt<E> {
