@@ -2,15 +2,9 @@ use futures::TryStreamExt;
 use tokio_stream::wrappers::ReadDirStream;
 use std::future;
 use std::sync::LazyLock;
-use std::{env, io, path::Path};
+use std::{io, path::Path};
 use std::path::PathBuf;
-
-static CACHE_DIR: LazyLock<PathBuf> = LazyLock::new(|| 
-    env::var("CACHE_DIR").as_deref()
-    .unwrap_or("/var/cache/madison-ext/")
-    .to_owned()
-    .into()
-);
+use crate::args::CACHE_DIR;
 
 pub static PACKAGE_INDEX_CACHE_DIR: LazyLock<PathBuf> = LazyLock::new(|| 
     CACHE_DIR.join("pool/")

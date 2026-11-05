@@ -53,6 +53,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyhow"
+version = "1.0.104"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
+
+[[package]]
 name = "arrayvec"
 version = "0.7.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1627,16 +1633,19 @@ dependencies = [
 name = "madison-ext"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "async-compression",
  "either",
  "futures",
  "metadata-gen",
  "nix",
+ "pin-cell",
  "pin-project",
  "reqwest",
  "sea-orm",
  "serde-value",
  "stream-find",
+ "struct-to-enum",
  "test-case",
  "tokio",
  "tokio-stream",
@@ -1898,6 +1907,12 @@ checksum = "3673cba5b9a124916096a423b806a9f29620972c6c97b08db5f2053e9428b481"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "pin-cell"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1f4c4ebd3c5f82080164b7d9cc8e505cd9536fda8c750b779daceb4b7180a7b"
 
 [[package]]
 name = "pin-project"
@@ -2945,6 +2960,27 @@ dependencies = [
  "unicode-bidi",
  "unicode-normalization",
  "unicode-properties",
+]
+
+[[package]]
+name = "struct-to-enum"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc47ba7af37ee1a6a97875ef0bade45f39270091fce156c8ca2b30166708cdd8"
+dependencies = [
+ "struct-to-enum-macros",
+]
+
+[[package]]
+name = "struct-to-enum-macros"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc1f3d9f00c6f0320ed9c26f41d5b7a4d2da266d1df795c064800624e86ccdbe"
+dependencies = [
+ "heck 0.5.0",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

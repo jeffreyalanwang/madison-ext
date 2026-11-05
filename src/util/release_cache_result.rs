@@ -6,7 +6,7 @@ pub enum ReleaseCacheResult<T, E = Box<dyn core::error::Error>> {
 }
 
 impl<T, E> ReleaseCacheResult<T, E> {
-    pub(crate) fn map<R>(self, f: impl FnOnce(T) -> R) -> ReleaseCacheResult<R, E> {
+    pub fn map<R>(self, f: impl FnOnce(T) -> R) -> ReleaseCacheResult<R, E> {
         match self {
             ReleaseCacheResult::Ok(t) => ReleaseCacheResult::Ok(f(t)),
             ReleaseCacheResult::NotARepository => ReleaseCacheResult::NotARepository,

@@ -21,6 +21,9 @@ sea-orm = { version = "2.0.4", features = ["sqlx-sqlite", "runtime-tokio"] }
 tokio-stream = "0.1.19"
 async-compression = { version = "0.4.51", features = ["all-implementations", "bzip2", "gzip", "xz"] }
 nix = { version = "0.31.3", features = ["fs"] }
+pin-cell = "0.2.0"
+anyhow = "1.0.104"
+struct-to-enum = { version = "1.1.2", features = ["nested-name"] }
 
 [dev-dependencies]
 serde-value = "0.7.0"

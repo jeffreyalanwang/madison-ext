@@ -1,12 +1,11 @@
 use reqwest::Url;
-
-const RELEASE_FILE_BASENAMES: [&str; 2] = ["Release", "InRelease"];
+use crate::consts::ORDERED_RELEASE_FILE_BASENAMES;
 
 /// Must return a value with a trailing slash
 /// (to indicate that it is a directory).
 pub fn strip_release_file_basename(url: &mut Url) {
     if let Some(basename) = url.path_segments().unwrap().last()
-        && RELEASE_FILE_BASENAMES.contains(&basename)
+        && ORDERED_RELEASE_FILE_BASENAMES.contains(&basename)
     {
         url.path_segments_mut().unwrap().pop();
     }
@@ -32,7 +31,7 @@ mod tests {
     #[test]
     fn does_not_strip_dir() {
         let mut url = Url::parse("https://deb.debian.org/debian/dists/trixie/").unwrap();
-        let result = strip_release_file_basename(&mut url);
+        strip_release_file_basename(&mut url);
         assert_eq!(url.as_str(), "https://deb.debian.org/debian/dists/trixie/");
     }
 }

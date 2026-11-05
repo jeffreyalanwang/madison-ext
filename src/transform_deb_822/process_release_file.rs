@@ -26,7 +26,7 @@ pub use release_file_ref::ReleaseFileRef;
 /// * url: The URL of the Release file or its parent directory.
 ///
 /// Returns empty if none were found.
-pub async fn release_file_lines_to_package_index_refs(
+pub async fn map_and_filter_package_index_refs(
     file: impl Stream<Item = String>,
     mut url: Url,
 ) -> Vec<ReleaseFileRef> {
@@ -51,7 +51,7 @@ pub async fn release_file_lines_to_package_index_refs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::{file_to_async_lines, unpack_data_file};
+    use crate::util::test_fixtures::{file_to_async_lines, unpack_data_file};
 
     #[tokio::test]
     async fn yields_any_values() {
@@ -60,7 +60,7 @@ mod tests {
             source_url: Url, |url: String| url.parse().unwrap();
         );
 
-        let result: Vec<_> = release_file_lines_to_package_index_refs(
+        let result: Vec<_> = map_and_filter_package_index_refs(
             inrelease_file_lines,
             source_url,
         ).await.into_iter().collect();
@@ -76,7 +76,7 @@ mod tests {
             source_url: Url, |url: String| url.parse().unwrap();
         );
 
-        let result = release_file_lines_to_package_index_refs(
+        let result = map_and_filter_package_index_refs(
             inrelease_file_lines,
             source_url,
         ).await;

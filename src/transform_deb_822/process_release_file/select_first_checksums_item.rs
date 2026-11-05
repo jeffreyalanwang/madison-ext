@@ -1,9 +1,7 @@
 use futures::Stream;
 use std::pin::pin;
 use stream_find::StreamFind;
-use crate::transform_deb_822::parse_deb_822::{Deb822Entry, Deb822Value};
-
-const RELEASE_FILE_SUM_KEYS: [&str; 3] = ["MD5Sum", "SHA1", "SHA256"];
+use crate::{consts::RELEASE_FILE_SUM_KEYS, transform_deb_822::parse_deb_822::{Deb822Entry, Deb822Value}};
 
 /// Select the first [Deb822Value::Entries] value from a Release file stream
 /// providing file checksums of any algorithm.

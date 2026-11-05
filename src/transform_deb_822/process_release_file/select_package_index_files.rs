@@ -1,9 +1,6 @@
 use std::collections::HashMap;
-
 use reqwest::Url;
-
-const PACKAGE_INDEX_FILE_STEMS: [&str; 2] = ["Packages", "Sources"];
-const SUPPORTED_PACKAGE_INDEX_FILE_EXTENSIONS: [&str; 4] = [".xz", ".gz", ".bz2", ""];
+use crate::consts::{PACKAGE_INDEX_FILE_STEMS, SUPPORTED_PACKAGE_INDEX_FILE_EXTENSIONS};
 
 /// Returns a priority for the basename's extension (lower is better)
 /// and the extension (including any period).
@@ -63,7 +60,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::test_fixtures::{file_to_lines, unpack_data_file};
+    use crate::util::test_fixtures::{file_to_lines};
+    use crate::unpack_data_file;
     use super::*;
 
     #[tokio::test]

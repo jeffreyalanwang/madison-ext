@@ -12,6 +12,8 @@ pub enum Deb822Value {
 
 pub type Deb822Entry = (String, Deb822Value);
 
+pub type Deb822Item = Vec<Deb822Entry>;
+
 #[pin_project]
 #[must_use = "streams do nothing unless polled"]
 struct Deb822DocumentStream<St: FusedStream<Item = String>> {
@@ -134,8 +136,7 @@ pub fn parse_deb_822_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::unpack_data_file;
-    use crate::util::test_fixtures::{file_to_async_lines};
+    use crate::util::test_fixtures::{unpack_data_file, file_to_async_lines};
 
     #[tokio::test]
     async fn no_blank_keys_or_empty_values_for_valid_input() {

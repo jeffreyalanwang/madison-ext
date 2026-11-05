@@ -3,17 +3,14 @@ use futures::stream::FuturesUnordered;
 use reqwest::{Response, StatusCode, Url};
 use stream_find::StreamFind;
 use tokio_util::bytes::Bytes;
-
-use crate::ReleaseCacheResult::{self, NotARepository, Err, Ok};
-use crate::http::{HTTP_CLIENT};
+use crate::consts::{DIST_WITH_TRAILING_SLASH, ORDERED_RELEASE_FILE_BASENAMES};
+use crate::util::release_cache_result::ReleaseCacheResult::{self, NotARepository, Err, Ok};
+use crate::http::{HTTP_CLIENT, ReqwestByteStream};
 use crate::http::etag::select_etag;
 use crate::util::bytes_try_stream_ext::BytesTryStreamExt;
-use crate::util::try_stream_handler::{TryStreamExt};
+use crate::util::try_stream_handler::TryStreamExt;
 use crate::transform_deb_822::process_release_file::ReleaseFileRef;
-use crate::transform_deb_822::process_release_file::release_file_lines_to_package_index_refs;
-
-const DIST_WITH_TRAILING_SLASH: &str = "dist/";
-const PREFERRED_RELEASE_FILE_BASENAMES: [&str; 2] = ["Release", "InRelease"];
+use crate::transform_deb_822::process_release_file::map_and_filter_package_index_refs;
 
 /// Return a list of [Url]s that might be the parent directory
 /// of the top-level `Release` file for the repository.
@@ -80,7 +77,7 @@ fn guess_release_file_urls(url: Url) -> impl IntoIterator<Item = Url> {
 
     parent_dir_candidates.into_iter().flat_map(|parent_dir| {
         debug_assert!(parent_dir.as_str().ends_with('/'));
-        PREFERRED_RELEASE_FILE_BASENAMES.map(|basename| 
+        ORDERED_RELEASE_FILE_BASENAMES.map(|basename| 
             parent_dir.join(basename).unwrap()
         )
     })
@@ -91,20 +88,16 @@ pub struct ReleaseFetchData {
     pub etag: Option<String>, 
     pub package_index_files: Vec<ReleaseFileRef>,
 }
-pub type ReleaseFetchResult = ReleaseCacheResult<ReleaseFetchData, reqwest::Error>;
 
-pub async fn process_release_file_fetch<St>(url: Url, bytes_stream: St) -> ReleaseCacheResult<Vec<ReleaseFileRef>, reqwest::Error> 
-where 
-    St: TryStream<Ok = Bytes, Error = reqwest::Error>,
-{
+pub async fn process_release_file_fetch(url: Url, bytes_stream: impl ReqwestByteStream) -> ReleaseCacheResult<Vec<ReleaseFileRef>, reqwest::Error> {
     match bytes_stream.lines().try_consume(|st|
-        release_file_lines_to_package_index_refs(st, url)
+        map_and_filter_package_index_refs(st, url)
     ).await {
         Result::Err(error) => {
-            ReleaseCacheResult::Err(error)
-        },
+            Err(error)
+        }
         Result::Ok(vec) if vec.is_empty() => {
-            ReleaseCacheResult::NotARepository
+            NotARepository
         }
         Result::Ok(vec) => {
             Ok(vec)
@@ -114,7 +107,7 @@ where
 
 /// Ignores the return value if an error with type `reqwest::Error` was 
 /// returned by the response byte stream while processing.
-async fn try_fetch_and_process_release_file(url: Url) -> ReleaseFetchResult {
+async fn try_fetch_and_process_release_file(url: Url) -> ReleaseCacheResult<ReleaseFetchData, reqwest::Error> {
     let http_result = HTTP_CLIENT.get(url.clone())
         .send()
         .await
@@ -151,7 +144,7 @@ async fn try_fetch_and_process_release_file(url: Url) -> ReleaseFetchResult {
 
 /// Try to find the base URL for the release file; if possible,
 /// fetch its release file and return the results.
-pub async fn try_find_and_fetch_release_file(url: Url) -> ReleaseFetchResult {
+pub async fn try_find_and_fetch_release_file(url: Url) -> ReleaseCacheResult<ReleaseFetchData, reqwest::Error> {
     let file_urls = guess_release_file_urls(url);
     let results = file_urls.into_iter().map(try_fetch_and_process_release_file);
     
@@ -161,12 +154,12 @@ pub async fn try_find_and_fetch_release_file(url: Url) -> ReleaseFetchResult {
         .collect::<FuturesUnordered<_>>()
         .find_map(async |result| {
             match result {
-                ReleaseCacheResult::Ok { .. } => Some(result),
-                ReleaseCacheResult::NotARepository => {
+                Ok { .. } => Some(result),
+                NotARepository => {
                     any_were_empty = true;
                     None
                 }
-                ReleaseCacheResult::Err(err) => {
+                Err(err) => {
                     first_error.get_or_insert(err);
                     None
                 }
@@ -176,11 +169,11 @@ pub async fn try_find_and_fetch_release_file(url: Url) -> ReleaseFetchResult {
 
     return first_ok.unwrap_or_else(|| {
         if any_were_empty {
-            ReleaseCacheResult::NotARepository
+            NotARepository
         } else if let Some(error) = first_error {
-            ReleaseCacheResult::Err(error)
+            Err(error)
         } else {
-            ReleaseCacheResult::NotARepository
+            NotARepository
         }
     })
 }

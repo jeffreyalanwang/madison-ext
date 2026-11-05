@@ -1,13 +1,13 @@
 use futures::{Stream, StreamExt};
 use std::future;
 
-const INRELEASE_MSG_HEADER: &str = "-----BEGIN PGP SIGNED MESSAGE-----";
-const INRELEASE_MSG_FOOTER: &str = "-----BEGIN PGP SIGNATURE-----";
-
 /// If this is an InRelease file, extract the actual data portion.
 /// Transforms a stream of lines into a stream of lines,
 /// excluding the header and footer in the output.
 pub fn strip_inrelease_metadata(file: impl Stream<Item = String>) -> impl Stream<Item = String> {
+    const INRELEASE_MSG_HEADER: &str = "-----BEGIN PGP SIGNED MESSAGE-----";
+    const INRELEASE_MSG_FOOTER: &str = "-----BEGIN PGP SIGNATURE-----";
+    
     file.skip_while(|line| future::ready(line == INRELEASE_MSG_HEADER))
         .take_while(|line| future::ready(line != INRELEASE_MSG_FOOTER))
 }
@@ -15,7 +15,7 @@ pub fn strip_inrelease_metadata(file: impl Stream<Item = String>) -> impl Stream
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_fixtures::{file_to_async_lines, unpack_data_file};
+    use crate::util::test_fixtures::{file_to_async_lines, unpack_data_file};
 
     #[tokio::test]
     async fn strips_gpg_data() {

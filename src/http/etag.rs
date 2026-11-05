@@ -1,13 +1,9 @@
-use futures::Stream;
 use reqwest::{Url, header::HeaderMap};
-use tokio_util::bytes::Bytes;
-use crate::http::HTTP_CLIENT;
+use crate::{consts::ETAG_KEY_HEADERS, http::{HTTP_CLIENT, ReqwestByteStream}};
 
-const ETAG_KEY_HEADERS: [&str; 2] = ["etag", "last-modified"];
-
-pub enum CacheUpdate<St: Stream<Item = Result<Bytes, reqwest::Error>>> {
+pub enum CacheUpdate<St: ReqwestByteStream> {
     NoUpdate,
-    Update{
+    Update {
         etag: Option<String>,
         body: St,
     }
@@ -23,7 +19,7 @@ pub(super) fn select_etag(headers: &HeaderMap) -> Option<&str> {
 /// Re-fetch the etag (transparently replacing with `last-modified`
 /// header if `etag` not available), and return a byte stream if
 /// a new value should be fetched.
-pub async fn update_on_etag<T>(url: Url, cached_etag: Option<&str>) -> Result<CacheUpdate<impl Stream<Item = Result<Bytes, reqwest::Error>>>, reqwest::Error> 
+pub async fn update_on_etag<T>(url: Url, cached_etag: Option<&str>) -> reqwest::Result<CacheUpdate<impl ReqwestByteStream>> 
 {
     let response = HTTP_CLIENT.get(url)
         .send()

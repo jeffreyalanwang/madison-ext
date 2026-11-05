@@ -74,7 +74,6 @@ pub fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, impl Rea
 /// The file path is resolved relative to the repository's `tests/fixtures`
 /// directory, and the optional conversion function is applied to the raw file
 /// reader before it is bound.
-#[macro_export]
 macro_rules! unpack_data_file {
     (
         $file_var:ident $(: $file_var_type:ty)?, $filename:expr $(, $file_convert_fn:expr)?
@@ -83,7 +82,7 @@ macro_rules! unpack_data_file {
     ) => {
         #[allow(unused)]
         let (mut metadata, file) = 
-            $crate::test_fixtures::data_file($filename).unwrap();
+            $crate::util::test_fixtures::data_file($filename).unwrap();
         
         let $file_var $(: $file_var_type)? = $( ($file_convert_fn) )?(file);
 
@@ -96,6 +95,7 @@ macro_rules! unpack_data_file {
         )*
     };
 }
+pub(crate) use unpack_data_file;
 
 pub fn file_to_async_read(file: impl Read) -> impl AsyncRead {
     AllowStdIo::new(file)

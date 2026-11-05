@@ -1,4 +1,3 @@
-use std::error::Error;
 use std::io;
 use std::time::SystemTime;
 use futures::future::join_all;
@@ -9,7 +8,7 @@ use sea_orm::sea_query::Func;
 use tokio_util::compat::TokioAsyncReadCompatExt as _;
 use url::Url;
 use sea_orm::entity::prelude::*;
-use crate::args::{CollectionFilter, collection_info};
+use crate::args::collection_coords::{CollectionFilter, collection_info};
 use crate::cache::{MAX_CACHE_AGE, file_ops::open_or_init_exclusive};
 use crate::cache::orm::{get_db_connection, package_index_ref, repo_index};
 use crate::cache::path_rules::{all_cached_hashes, hash_to_path};
@@ -17,7 +16,7 @@ use crate::http::etag::CacheUpdate::{NoUpdate, Update};
 use crate::http::etag::update_on_etag;
 use crate::http::package_index_file::fetch_package_index_file;
 use crate::http::release_file::{ReleaseFetchData, process_release_file_fetch, try_find_and_fetch_release_file};
-use crate::util::filter::Filter as _;
+use crate::args::Filter as _;
 use crate::util::release_cache_result::ReleaseCacheResult;
 use crate::transform_deb_822::process_package_index::process_package_index;
 use crate::transform_deb_822::process_release_file::ReleaseFileRef;
@@ -26,7 +25,7 @@ use crate::transform_deb_822::process_release_file::ReleaseFileRef;
 /// of cached package index files that are referenced
 /// by the repository matching `query_url` and that
 /// match `filters`.
-pub async fn get_cached_package_indexes(query_url: Url, filters: CollectionFilter) -> Result<Option<Vec<tokio::fs::File>>, Box<dyn Error>> {
+pub async fn get_cached_package_indexes(query_url: Url, filters: CollectionFilter) -> anyhow::Result<Option<Vec<tokio::fs::File>>> {
     loop {
         let txn = get_db_connection().await.begin().await?;
     
@@ -65,7 +64,7 @@ pub async fn get_cached_package_indexes(query_url: Url, filters: CollectionFilte
 
 /// Returns None if modifications were made.
 /// Returns empty vector if not a repository.
-async fn get_package_indexes_or_update(txn: &DatabaseTransaction, query_url: &Url) -> Result<Option<Vec<ReleaseFileRef>>, Box<dyn Error>> {
+async fn get_package_indexes_or_update(txn: &DatabaseTransaction, query_url: &Url) -> anyhow::Result<Option<Vec<ReleaseFileRef>>> {
     
     // Fetch only the data in the main table
     if let Some(record) = repo_index::Entity::find()
@@ -173,7 +172,7 @@ async fn get_package_indexes_or_update(txn: &DatabaseTransaction, query_url: &Ur
 }
 
 /// return opened FDs (allowing concurrent delete on Unix-like systems)
-async fn open_package_index_caches(package_indexes: impl IntoIterator<Item = ReleaseFileRef>) -> Result<Vec<tokio::fs::File>, DbErr> {
+async fn open_package_index_caches(package_indexes: impl IntoIterator<Item = ReleaseFileRef>) -> anyhow::Result<Vec<tokio::fs::File>> {
     let futures = package_indexes.into_iter()
         .map(|ReleaseFileRef { hash, url }| async move {
             let path = hash_to_path(&hash);

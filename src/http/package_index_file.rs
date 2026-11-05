@@ -1,32 +1,35 @@
-use async_compression::tokio::bufread::{XzDecoder, GzipDecoder, BzDecoder};
-use futures::AsyncBufRead;
+use std::pin::Pin;
+use anyhow::Context;
+use async_compression::futures::bufread::{XzDecoder, GzipDecoder, BzDecoder};
+use futures::{AsyncBufRead, AsyncRead};
 use reqwest::Response;
 use url::Url;
-use crate::{http::HTTP_CLIENT, util::bytes_try_stream_ext::BytesTryStreamExt as _};
+use crate::{consts::{BZ2_EXTENSIONS, GZ_EXTENSIONS, XZ_EXTENSIONS}, http::HTTP_CLIENT, util::bytes_try_stream_ext::BytesTryStreamExt as _};
 
-fn decompress_by_basename(basename: &str, buf_read: impl AsyncBufRead) -> Box<dyn AsyncBufRead> {
+fn decompress_by_basename<'read>(basename: &str, buf_read: impl AsyncBufRead + 'read) -> Pin<Box<dyn AsyncRead + 'read>> {
     match basename {
-        _ if basename.ends_with(".xz") => {
-            Box::new(XzDecoder::new(buf_read))
+        _ if XZ_EXTENSIONS.iter().any(|ext| basename.ends_with(ext)) => {
+            Box::pin(XzDecoder::new(buf_read))
         }
-        _ if basename.ends_with(".gz") => {
-            Box::new(GzipDecoder::new(buf_read))
+        _ if GZ_EXTENSIONS.iter().any(|ext| basename.ends_with(ext)) => {
+            Box::pin(GzipDecoder::new(buf_read))
         }
-        _ if basename.ends_with(".bz2") || basename.ends_with(".bzip2") => {
-            Box::new(BzDecoder::new(buf_read))
+        _ if BZ2_EXTENSIONS.iter().any(|ext| basename.ends_with(ext)) => {
+            Box::pin(BzDecoder::new(buf_read))
         }
         _ => {
-            Box::new(buf_read)
+            Box::pin(buf_read)
         }
     }
 }
 
-pub async fn fetch_package_index_file(url: Url) -> Result<impl AsyncBufRead, reqwest::Error> {
+pub async fn fetch_package_index_file(url: Url) -> anyhow::Result<impl AsyncRead> {
     let basename = url.path_segments().unwrap()
         .into_iter()
         .filter(|s| !s.is_empty())
         .last()
-        .ok_or("Expected a URL with a basename")?;
+        .context("Expected a URL with a basename")?
+        .to_string();
 
     let response_bytes = HTTP_CLIENT.get(url)
         .send()
@@ -35,6 +38,6 @@ pub async fn fetch_package_index_file(url: Url) -> Result<impl AsyncBufRead, req
         .bytes_stream();
     
     let buf_read = response_bytes.into_boxed_buf_read();
-    let decompressed = decompress_by_basename(basename, buf_read);
+    let decompressed = decompress_by_basename(&basename, buf_read);
     Ok(decompressed)
 }
