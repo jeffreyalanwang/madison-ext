@@ -23,7 +23,7 @@ fn decompress_by_basename<'read>(basename: &str, buf_read: impl AsyncBufRead + '
     }
 }
 
-pub async fn fetch_package_index_file(url: Url) -> anyhow::Result<impl AsyncRead> {
+pub async fn fetch(url: Url) -> anyhow::Result<impl AsyncRead> {
     let basename = url.path_segments().unwrap()
         .into_iter()
         .filter(|s| !s.is_empty())

@@ -1,19 +1,62 @@
 use futures::Stream;
 use reqwest::Url;
+use struct_to_enum::FieldName;
+use strum::IntoStaticStr;
+use crate::transform_deb_822::parse_deb_822::parse_deb_822_lines;
 
 mod strip_inrelease_metadata;
-mod release_file_ref;
 mod select_first_checksums_item;
 mod strip_release_file_basename;
 mod select_package_index_files;
 
-use crate::transform_deb_822::parse_deb_822::parse_deb_822_lines;
 use strip_release_file_basename::strip_release_file_basename;
 use select_first_checksums_item::select_first_checksums_item;
 use strip_inrelease_metadata::strip_inrelease_metadata;
 use select_package_index_files::select_package_index_files;
 
-pub use release_file_ref::ReleaseFileRef;
+/// Represents a file specified to exist by a Release file.
+/// 
+/// Used to keep track of `Packages`/`Sources` index files.
+///
+/// See [ReleaseFileRef::from_entry].
+#[derive(Debug, Clone, FieldName)]
+#[stem_name_derive(IntoStaticStr)]
+pub struct ReleaseFileRef {
+    pub hash: String,
+    pub url: Url,
+}
+
+impl ReleaseFileRef {
+    /// Returns none if invalid.
+    ///
+    /// Example source row:
+    /// ```
+    ///  3e498904a30e240573dac8ddac594e6f  1961125 contrib/Contents-all
+    /// ```
+    fn from_entry(parent_dir_url: &Url, entry: &[String]) -> Option<Self> {
+        if let [hash, _size, path] = entry {
+            debug_assert!(parent_dir_url.as_str().ends_with("/"));
+            debug_assert!(!path.starts_with("/"));
+            Some(Self {
+                hash: hash.into(),
+                url: parent_dir_url.join(path).unwrap(),
+            })
+        } else {
+            None
+        }
+    }
+
+    /// Filters out invalid entries.
+    /// See [ReleaseFileRef::from_entry].
+    pub(super) fn from_entries(parent_dir_url: &Url, entries_raw: impl IntoIterator<Item = Vec<String>>) -> impl Iterator<Item = ReleaseFileRef> {
+        entries_raw
+            .into_iter()
+            .filter_map(|entry|
+                ReleaseFileRef::from_entry(parent_dir_url, entry.as_slice())
+            )
+    }
+}
+
 
 /// Read the repository's top-level Release or InRelease file;
 /// extracts the full URLs and file hashes specified, using

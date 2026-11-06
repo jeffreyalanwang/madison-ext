@@ -1,5 +1,5 @@
 use std::io;
-use crate::cache::get_cached_package_indexes::get_cached_package_indexes;
+use crate::cache::query::get_package_indexes;
 use crate::util::chunk_stream::StreamExt as _;
 use crate::util::try_stream_handler::TryStreamExt as _;
 use anyhow::ensure;
@@ -61,7 +61,7 @@ pub async fn run(RunArgs { url, sca, packages }: RunArgs) -> anyhow::Result<Vec<
     let url: Url = url.parse()?;
     ensure!(!url.cannot_be_a_base(), "Provided url is not a base");
 
-    let files = get_cached_package_indexes(url, sca).await?.unwrap_or_default();
+    let files = get_package_indexes(url, sca).await?;
     exec_madison(files, &packages).await.map_err(Into::into)
     // note that file descriptors are dropped by end of this scope
 }

@@ -2,14 +2,14 @@ use std::future;
 use futures::io::BufReader;
 use futures::{AsyncBufRead, AsyncBufReadExt, AsyncRead, TryStreamExt as _};
 use crate::consts::PRESERVE_KEYS;
-use crate::util::lines_stream_ext::LinesStreamExt as _;
+use crate::util::async_files::LinesStreamExt as _;
 
 fn should_take(line: &String) -> bool {
     PRESERVE_KEYS.iter().any(|key| line.starts_with(key))
     || line.trim().is_empty()
 }
 
-/// See [process_package_index_lines].
+/// Filter a package index into one that.
 pub fn process_package_index(
     file: impl AsyncRead,
 ) -> impl AsyncRead + AsyncBufRead {

@@ -8,6 +8,11 @@ strip = true
 lto = true
 codegen-units = 1
 
+[features]
+default = ["cli"]
+cli = ["dep:clap"]
+web = ["dep:axum"]
+
 [dependencies]
 futures = "0.3.34"
 pin-project = "1.1.13"
@@ -24,6 +29,9 @@ nix = { version = "0.31.3", features = ["fs"] }
 pin-cell = "0.2.0"
 anyhow = "1.0.104"
 struct-to-enum = { version = "1.1.2", features = ["nested-name"] }
+clap = { version = "4.6.7", optional = true }
+axum = { version = "0.8.9", optional = true }
+strum = { version = "0.28.0", features = ["derive"] }
 
 [dev-dependencies]
 serde-value = "0.7.0"

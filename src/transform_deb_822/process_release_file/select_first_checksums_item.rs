@@ -25,7 +25,7 @@ pub async fn select_first_checksums_item(
 
 #[cfg(test)]
 mod tests {
-    use crate::{transform_deb_822::parse_deb_822::parse_deb_822_lines, unpack_data_file, util::test_fixtures::file_to_async_lines};
+    use crate::{transform_deb_822::parse_deb_822::parse_deb_822_lines, util::test_fixtures::{file_to_async_lines, unpack_data_file}};
     use super::*;
 
     #[tokio::test]

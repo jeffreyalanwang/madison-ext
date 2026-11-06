@@ -89,7 +89,7 @@ pub struct ReleaseFetchData {
     pub package_index_files: Vec<ReleaseFileRef>,
 }
 
-pub async fn process_release_file_fetch(url: Url, bytes_stream: impl ReqwestByteStream) -> ReleaseCacheResult<Vec<ReleaseFileRef>, reqwest::Error> {
+pub async fn process_fetch(url: Url, bytes_stream: impl ReqwestByteStream) -> ReleaseCacheResult<Vec<ReleaseFileRef>, reqwest::Error> {
     match bytes_stream.lines().try_consume(|st|
         map_and_filter_package_index_refs(st, url)
     ).await {
@@ -133,7 +133,7 @@ async fn try_fetch_and_process_release_file(url: Url) -> ReleaseCacheResult<Rele
     let etag = select_etag(response.headers()).map(ToOwned::to_owned);
     let bytes_stream = response.bytes_stream();
     
-    process_release_file_fetch(url.clone(), bytes_stream).await.map(|package_index_files|
+    process_fetch(url.clone(), bytes_stream).await.map(|package_index_files|
         ReleaseFetchData {
             url,
             etag, 
@@ -144,7 +144,7 @@ async fn try_fetch_and_process_release_file(url: Url) -> ReleaseCacheResult<Rele
 
 /// Try to find the base URL for the release file; if possible,
 /// fetch its release file and return the results.
-pub async fn try_find_and_fetch_release_file(url: Url) -> ReleaseCacheResult<ReleaseFetchData, reqwest::Error> {
+pub async fn try_find_and_fetch(url: Url) -> ReleaseCacheResult<ReleaseFetchData, reqwest::Error> {
     let file_urls = guess_release_file_urls(url);
     let results = file_urls.into_iter().map(try_fetch_and_process_release_file);
     
