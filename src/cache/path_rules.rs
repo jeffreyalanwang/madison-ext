@@ -1,26 +1,31 @@
 use futures::TryStreamExt;
-use tokio_stream::wrappers::ReadDirStream;
 use std::future;
-use std::sync::LazyLock;
-use std::{io, path::Path};
+use std::io;
 use std::path::PathBuf;
-use crate::args::CACHE_DIR;
+use std::sync::{LazyLock, OnceLock};
+use tokio_stream::wrappers::ReadDirStream;
 
-pub static PACKAGE_INDEX_CACHE_DIR: LazyLock<PathBuf> = LazyLock::new(|| 
-    CACHE_DIR.join("pool/")
+static CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+pub(crate) fn init_dir_var(value: PathBuf) {
+    CACHE_DIR.set(value).expect("Should only set env variables once");
+}
+
+static PACKAGE_INDEX_CACHE_DIR: LazyLock<PathBuf> = LazyLock::new(||
+    CACHE_DIR.get().unwrap().join("pool/")
 );
 
-pub static RELEASE_CACHE_DB: LazyLock<PathBuf> = LazyLock::new(||
-    CACHE_DIR.join("release_cache.sqlite")
+pub(super) static RELEASE_CACHE_DB: LazyLock<PathBuf> = LazyLock::new(||
+    CACHE_DIR.get().unwrap().join("release_cache.sqlite")
 );
 
 /// The filepath at which to cache a package index (Packages, Sources).
-pub fn hash_to_path(hash: &str) -> impl AsRef<Path> {
+pub(super) fn hash_to_path(hash: &str) -> PathBuf {
     PACKAGE_INDEX_CACHE_DIR.join(hash)
 }
 
 /// Hash of all package indexes with available cache.
-pub async fn all_cached_hashes() -> io::Result<Vec<String>> {
+pub(super) async fn all_cached_hashes() -> io::Result<Vec<String>> {
     let read_dir = tokio::fs::read_dir(&*PACKAGE_INDEX_CACHE_DIR)
         .await?;
 

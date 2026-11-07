@@ -5,12 +5,12 @@ use pin_project::pin_project;
 use try_stream_wrapper::TryStreamWrapper;
 
 mod try_stream_wrapper {
+    use futures::{Stream, TryStream};
+    use pin_project::pin_project;
     use std::cell::RefCell;
     use std::pin::Pin;
     use std::rc::Rc;
     use std::task::{Context, Poll, ready};
-    use futures::{Stream, TryStream};
-    use pin_project::pin_project;
 
     /// Wraps a TryStream `source` and returns its unwrapped values until
     /// `St` yields an error. Then, moves the error to `error_out`.

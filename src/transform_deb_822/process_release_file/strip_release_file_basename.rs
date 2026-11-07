@@ -1,5 +1,5 @@
-use reqwest::Url;
 use crate::consts::ORDERED_RELEASE_FILE_BASENAMES;
+use reqwest::Url;
 
 /// Must return a value with a trailing slash
 /// (to indicate that it is a directory).

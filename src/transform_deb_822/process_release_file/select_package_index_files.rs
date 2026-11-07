@@ -1,6 +1,6 @@
-use std::collections::HashMap;
-use reqwest::Url;
 use crate::consts::{PACKAGE_INDEX_FILE_STEMS, SUPPORTED_PACKAGE_INDEX_FILE_EXTENSIONS};
+use reqwest::Url;
+use std::collections::HashMap;
 
 /// Returns a priority for the basename's extension (lower is better)
 /// and the extension (including any period).
@@ -18,7 +18,7 @@ fn find_extension_priority(basename: &str) -> Option<(usize, &str)> {
 }
 
 /// Returns [None] if not a possible package index file.
-fn key_and_priority<'a>(url: &'a Url) -> Option<(&'a str, usize)> {
+fn key_and_priority(url: &Url) -> Option<(&str, usize)> {
     let basename = url.path_segments()?.last()?;
     let (priority, extension) = find_extension_priority(basename)?;
 
@@ -60,9 +60,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use crate::util::test_fixtures::{file_to_lines};
-    use crate::unpack_data_file;
     use super::*;
+    use crate::util::test_fixtures::{file_to_lines, unpack_data_file};
 
     #[tokio::test]
     async fn finds_and_prioritizes() {

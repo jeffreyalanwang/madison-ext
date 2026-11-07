@@ -1,16 +1,14 @@
-use futures::TryStream;
+use crate::consts::{DIST_WITH_TRAILING_SLASH, ORDERED_RELEASE_FILE_BASENAMES};
+use crate::http::etag::select_etag;
+use crate::http::{HTTP_CLIENT, ReqwestByteStream};
+use crate::transform_deb_822::process_release_file::ReleaseFileRef;
+use crate::transform_deb_822::process_release_file::map_and_filter_package_index_refs;
+use crate::types::release_cache_result::ReleaseCacheResult::{self, Err, NotARepository, Ok};
+use crate::util::async_files::BytesTryStreamExt as _;
+use crate::util::try_stream_handler::TryStreamExt;
 use futures::stream::FuturesUnordered;
 use reqwest::{Response, StatusCode, Url};
 use stream_find::StreamFind;
-use tokio_util::bytes::Bytes;
-use crate::consts::{DIST_WITH_TRAILING_SLASH, ORDERED_RELEASE_FILE_BASENAMES};
-use crate::util::release_cache_result::ReleaseCacheResult::{self, NotARepository, Err, Ok};
-use crate::http::{HTTP_CLIENT, ReqwestByteStream};
-use crate::http::etag::select_etag;
-use crate::util::bytes_try_stream_ext::BytesTryStreamExt;
-use crate::util::try_stream_handler::TryStreamExt;
-use crate::transform_deb_822::process_release_file::ReleaseFileRef;
-use crate::transform_deb_822::process_release_file::map_and_filter_package_index_refs;
 
 /// Return a list of [Url]s that might be the parent directory
 /// of the top-level `Release` file for the repository.
@@ -167,7 +165,7 @@ pub async fn try_find_and_fetch(url: Url) -> ReleaseCacheResult<ReleaseFetchData
         })
         .await;
 
-    return first_ok.unwrap_or_else(|| {
+    first_ok.unwrap_or_else(|| {
         if any_were_empty {
             NotARepository
         } else if let Some(error) = first_error {

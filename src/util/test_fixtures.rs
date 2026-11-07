@@ -1,10 +1,10 @@
-use futures::{AsyncBufReadExt, AsyncRead, Stream, StreamExt};
 use futures::io::AllowStdIo;
-use metadata_gen::{detect_front_matter, extract_typed, MetadataError};
+use futures::{AsyncBufReadExt, AsyncRead, Stream, StreamExt};
+use metadata_gen::{MetadataError, detect_front_matter, extract_typed};
 use serde_value::Value;
-use std::{collections::HashMap, fs::File};
 use std::io::{BufRead, Read, Seek, SeekFrom};
 use std::path::PathBuf;
+use std::{collections::HashMap, fs::File};
 
 /// Read a file and/or header data from `/tests/fixtures`.
 pub fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, impl Read), Box<dyn std::error::Error>> {

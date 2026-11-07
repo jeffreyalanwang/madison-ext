@@ -1,6 +1,6 @@
-use std::{num::NonZeroUsize, pin::Pin, task::{Context, Poll, ready}};
 use futures::Stream;
 use pin_project::pin_project;
+use std::{num::NonZeroUsize, pin::Pin, task::{Context, Poll, ready}};
 
 #[derive(Default, Copy, Clone, Debug, PartialEq)]
 enum State {

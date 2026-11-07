@@ -2,14 +2,17 @@ mod transform_deb_822;
 mod util;
 mod http;
 mod cache;
-mod args;
+mod types;
 mod consts;
 mod run;
-mod suggest;
 
+use crate::types::Cli;
+use clap::Parser;
 pub use run::run;
-pub use suggest::suggest;
 
-fn main() {
-    println!("Hello, world!");
+#[tokio::main]
+async fn main() {
+    let args = Cli::parse_and_set_env();
+    let results = run(args).await;
+    println!("{:#?}", results);
 }

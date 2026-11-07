@@ -1,10 +1,10 @@
-use std::pin::Pin;
+use crate::{consts::{BZ2_EXTENSIONS, GZ_EXTENSIONS, XZ_EXTENSIONS}, http::HTTP_CLIENT, util::async_files::BytesTryStreamExt as _};
 use anyhow::Context;
-use async_compression::futures::bufread::{XzDecoder, GzipDecoder, BzDecoder};
+use async_compression::futures::bufread::{BzDecoder, GzipDecoder, XzDecoder};
 use futures::{AsyncBufRead, AsyncRead};
 use reqwest::Response;
+use std::pin::Pin;
 use url::Url;
-use crate::{consts::{BZ2_EXTENSIONS, GZ_EXTENSIONS, XZ_EXTENSIONS}, http::HTTP_CLIENT, util::bytes_try_stream_ext::BytesTryStreamExt as _};
 
 fn decompress_by_basename<'read>(basename: &str, buf_read: impl AsyncBufRead + 'read) -> Pin<Box<dyn AsyncRead + 'read>> {
     match basename {

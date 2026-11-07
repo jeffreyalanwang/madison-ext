@@ -1,26 +1,23 @@
+use crate::transform_deb_822::parse_deb_822::parse_deb_822_lines;
 use futures::Stream;
 use reqwest::Url;
-use struct_to_enum::FieldName;
-use strum::IntoStaticStr;
-use crate::transform_deb_822::parse_deb_822::parse_deb_822_lines;
 
 mod strip_inrelease_metadata;
 mod select_first_checksums_item;
 mod strip_release_file_basename;
 mod select_package_index_files;
 
-use strip_release_file_basename::strip_release_file_basename;
 use select_first_checksums_item::select_first_checksums_item;
-use strip_inrelease_metadata::strip_inrelease_metadata;
 use select_package_index_files::select_package_index_files;
+use strip_inrelease_metadata::strip_inrelease_metadata;
+use strip_release_file_basename::strip_release_file_basename;
 
 /// Represents a file specified to exist by a Release file.
 /// 
 /// Used to keep track of `Packages`/`Sources` index files.
 ///
 /// See [ReleaseFileRef::from_entry].
-#[derive(Debug, Clone, FieldName)]
-#[stem_name_derive(IntoStaticStr)]
+#[derive(Debug, Clone)]
 pub struct ReleaseFileRef {
     pub hash: String,
     pub url: Url,

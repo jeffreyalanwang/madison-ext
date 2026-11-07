@@ -1,7 +1,7 @@
+use crate::{consts::RELEASE_FILE_SUM_KEYS, transform_deb_822::parse_deb_822::{Deb822Entry, Deb822Value}};
 use futures::Stream;
 use std::pin::pin;
 use stream_find::StreamFind;
-use crate::{consts::RELEASE_FILE_SUM_KEYS, transform_deb_822::parse_deb_822::{Deb822Entry, Deb822Value}};
 
 /// Select the first [Deb822Value::Entries] value from a Release file stream
 /// providing file checksums of any algorithm.
@@ -25,8 +25,8 @@ pub async fn select_first_checksums_item(
 
 #[cfg(test)]
 mod tests {
-    use crate::{transform_deb_822::parse_deb_822::parse_deb_822_lines, util::test_fixtures::{file_to_async_lines, unpack_data_file}};
     use super::*;
+    use crate::{transform_deb_822::parse_deb_822::parse_deb_822_lines, util::test_fixtures::{file_to_async_lines, unpack_data_file}};
 
     #[tokio::test]
     async fn finds_first_value() {

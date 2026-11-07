@@ -1,15 +1,15 @@
-use tokio_util::compat::TokioAsyncReadCompatExt as _;
-use tokio_util::io::StreamReader;
 use futures::AsyncBufRead;
 use futures::AsyncRead;
-use std::io;
-use std::task::Poll;
-use std::io::Cursor;
 use futures::Stream;
 use futures::TryStream;
-use pin_project::pin_project;
 use futures::{AsyncBufReadExt as _, TryStreamExt as _, io::BufReader};
+use pin_project::pin_project;
+use std::io;
+use std::io::Cursor;
+use std::task::Poll;
 use tokio_util::bytes::Bytes;
+use tokio_util::compat::TokioAsyncReadCompatExt as _;
+use tokio_util::io::StreamReader;
 
 #[pin_project]
 pub struct LinesAsBytes<St> {
