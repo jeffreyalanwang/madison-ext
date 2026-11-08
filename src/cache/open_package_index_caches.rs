@@ -25,7 +25,7 @@ async fn open_with_read_lock(path: &impl AsRef<Path>) -> io::Result<Option<tokio
     spawn_blocking(move || {
         match std::fs::File::open(path) {
             Ok(file) => {
-                file.lock_shared();
+                file.lock_shared()?;
                 Ok(Some(file.into()))
             }
             Err(error) if error.kind() == NotFound => {
@@ -90,7 +90,7 @@ async fn open_or_init_exclusive(path: impl AsRef<Path>, init: impl AsyncFnOnce(&
             .custom_flags(O_TMPFILE)
             .open(&path_buf)?;
 
-        file.lock(); // get write lock BEFORE linking to path
+        file.lock()?; // get write lock BEFORE linking to path
 
         match linkat(
             file.as_fd(), "",

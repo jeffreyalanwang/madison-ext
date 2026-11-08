@@ -1,14 +1,32 @@
+use self::ReleaseCacheResult::*;
 use crate::consts::{DIST_WITH_TRAILING_SLASH, ORDERED_RELEASE_FILE_BASENAMES};
 use crate::http::etag::select_etag;
 use crate::http::{HTTP_CLIENT, ReqwestByteStream};
 use crate::transform_deb_822::process_release_file::ReleaseFileRef;
 use crate::transform_deb_822::process_release_file::map_and_filter_package_index_refs;
-use crate::types::release_cache_result::ReleaseCacheResult::{self, Err, NotARepository, Ok};
 use crate::util::async_files::BytesTryStreamExt as _;
 use crate::util::try_stream_handler::TryStreamExt;
 use futures::stream::FuturesUnordered;
 use reqwest::{Response, StatusCode, Url};
 use stream_find::StreamFind;
+
+/// Result for use when querying a master Release file's cache file.
+pub enum ReleaseCacheResult<T, E = anyhow::Error> {
+    Ok(T),
+    NotARepository,
+    Err(E)
+}
+
+impl<T, E> ReleaseCacheResult<T, E> {
+    pub fn map<R>(self, f: impl FnOnce(T) -> R) -> ReleaseCacheResult<R, E> {
+        use ReleaseCacheResult::*;
+        match self {
+            Ok(t) => Ok(f(t)),
+            NotARepository => NotARepository,
+            Err(e) => Err(e),
+        }
+    }
+}
 
 /// Return a list of [Url]s that might be the parent directory
 /// of the top-level `Release` file for the repository.

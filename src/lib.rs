@@ -1,51 +1,63 @@
-use crate::types::collection_coords::{CollectionFilter, SuggestibleSca};
-use crate::types::package_filter::{PackageFilter, SuggestiblePackages};
-use clap::{Args, Parser};
-use std::env;
+use anyhow::ensure;
+use futures::future::try_join_all;
+use futures::io::BufReader;
+use futures::{AsyncBufReadExt as _, StreamExt as _};
+use pin_cell::{PinCell, PinMut};
+use reqwest::IntoUrl;
+use std::io;
 use std::path::PathBuf;
-use crate::cache;
+use std::pin::pin;
+use tokio_util::compat::TokioAsyncReadCompatExt as _;
+use url::Url;
 
-#[derive(Debug, Clone, Parser)]
-pub struct Cli {
-    #[arg(long, env, default_value = "/var/cache/madison-ext/")]
+use crate::transform_deb_822::parse_deb_822::Deb822Item;
+use crate::transform_deb_822::parse_deb_822::parse_deb_822_lines;
+use crate::transform_deb_822::process_release_file::ReleaseFileRef;
+use crate::util::chunk_stream::StreamExt as _;
+use crate::util::try_stream_handler::TryStreamExt as _;
+use collection_coords::{CollectionFilter, collection_info};
+use package_filter::PackageFilter;
+
+mod util;
+mod transform_deb_822;
+mod http;
+mod cache;
+mod consts;
+
+/// Env args that apply for the entire program execution.
+/// Must be applied with [Self::apply_env].
+#[derive(Debug, Clone)]
+pub struct GlobalArgs {
     pub cache_dir: PathBuf,
-
-    #[command(flatten)]
-    pub run_args: RunArgs,
 }
 
-impl Cli {
-    pub fn parse_and_set_env() -> RunArgs {
-        let cli = Self::parse();
-        cache::path_rules::init_dir_var(cli.cache_dir);
-        cli.run_args
+impl GlobalArgs {
+    /// Must be run exactly once per program execution.
+    pub fn apply_env(self) {
+        cache::path_rules::init_dir_var(self.cache_dir);
     }
 }
 
-/// Inspect a Debian package archive and display metadata for packages therein.
-#[derive(Debug, Clone, Args)]
-pub struct RunArgs {
-    /// use the Debian repository at URL, fuzzily resolving if possible
+#[derive(Debug, Clone)]
+pub struct Args {
     pub url: String,
-
-    #[command(flatten)]
     pub sca: CollectionFilter,
-
-    #[command(flatten)]
     pub packages: PackageFilter,
 }
 
+#[cfg(feature = "suggest")]
 #[derive(Debug, PartialEq)]
-pub enum SuggestibleRunArgs {
+pub enum SuggestibleFields {
     Url(String),
-    Sca(SuggestibleSca),
-    Packages(SuggestiblePackages),
+    Sca(collection_coords::SuggestibleFields),
+    Packages(package_filter::SuggestibleFields),
 }
 
 pub trait Filter<T> {
     fn matches(&self, item: &T) -> bool;
 }
 
+#[cfg(feature = "suggest")]
 pub trait AutocompleteFilter<T> {
     type Field;
     type Completion: IntoIterator;
@@ -57,9 +69,11 @@ pub trait AutocompleteFilter<T> {
 }
 
 pub mod collection_coords {
-    use crate::{consts::DIST, transform_deb_822::process_release_file::ReleaseFileRef, types::{AutocompleteFilter, Filter}};
-    use clap::{Arg, ArgMatches, Args, Command, FromArgMatches, arg};
+    use super::Filter;
+    use crate::{consts::DIST, transform_deb_822::process_release_file::ReleaseFileRef};
     use std::{array, iter::zip};
+    #[cfg(feature = "suggest")]
+    use super::AutocompleteFilter;
 
     #[derive(Debug, Clone, Default)]
     pub struct CollectionCoords<T = String> {
@@ -124,14 +138,15 @@ pub mod collection_coords {
     /// A set of optional criteria that can be used to filter
     /// package index files (Packages/Sources[.gz, .xz, ...])
     /// (each of which corresponds to one "collection").
-    /// 
+    ///
     /// Note that the default value (no filters specified) must
-    /// be used for flat repositories, as they do not have any 
+    /// be used for flat repositories, as they do not have any
     /// of these properties.
     pub type CollectionFilter = CollectionCoords<Vec<String>>;
 
+    #[cfg(feature = "suggest")]
     #[derive(Debug, PartialEq)]
-    pub enum SuggestibleSca {
+    pub enum SuggestibleFields {
         Suite(String),
         Component(String),
         Architecture(String),
@@ -144,17 +159,18 @@ pub mod collection_coords {
             };
             zip(self.iter(), actual).all(|(self_values, act)|
                 self_values.is_empty() ||
-                self_values.iter().any(|self_value| self_value == act)
+                    self_values.iter().any(|self_value| self_value == act)
             )
         }
     }
 
+    #[cfg(feature = "suggest")]
     impl AutocompleteFilter<ReleaseFileRef> for CollectionFilter {
-        type Field = SuggestibleSca;
+        type Field = SuggestibleFields;
         type Completion = Option<String>;
-    
+
         fn autocomplete_matches(&self, candidate: ReleaseFileRef, partial_input: &Self::Field) -> Self::Completion {
-            use SuggestibleSca::*;
+            use SuggestibleFields::*;
 
             let Some(candidate) = collection_info(&candidate) else { return None };
             let suite_matches_other = self.suite.iter().any(|x| x == candidate.suite);
@@ -177,46 +193,9 @@ pub mod collection_coords {
                 Architecture(_) => None,
             }
         }
-        
+
     }
 
-    impl CollectionFilter {
-        fn generate_args() -> [Arg; 3] {[
-            arg!(-s --suite <SUITE> ... "only show info for SUITE(s)"),
-            arg!(-c --component <COMPONENT> ... "only show info for COMPONENT(s)"),
-            arg!(-a --architecture <ARCH> ... "only show info for ARCH(es)"),
-        ]}
-    }
-
-    impl FromArgMatches for CollectionFilter {
-        fn from_arg_matches(arg_matches: &ArgMatches) -> clap::error::Result<Self> {
-            let mut out = Self::default();
-            out.update_from_arg_matches(arg_matches)?;
-            Ok(out)
-        }
-
-        fn update_from_arg_matches(&mut self, arg_matches: &ArgMatches) -> clap::error::Result<()> {
-            if let Some(values) = arg_matches.get_many::<&str>("suite") {
-                self.suite = values.into_iter().map(|&x| x.to_owned()).collect()
-            }
-            if let Some(values) = arg_matches.get_many::<&str>("component") {
-                self.component = values.into_iter().map(|&x| x.to_owned()).collect()
-            }
-            if let Some(values) = arg_matches.get_many::<&str>("architecture") {
-                self.architecture = values.into_iter().map(|&x| x.to_owned()).collect()
-            }
-            Ok(())
-        }
-    }
-
-    impl Args for CollectionFilter {
-        fn augment_args(cmd: Command) -> Command {
-            cmd.args(Self::generate_args())
-        }
-        fn augment_args_for_update(cmd: Command) -> Command {
-            cmd.args(Self::generate_args().map(|arg| arg.required(false)))
-        }
-    }
 }
 
 pub mod package_filter {
@@ -225,76 +204,73 @@ pub mod package_filter {
     use crate::transform_deb_822::parse_deb_822::Deb822Entry;
     use crate::transform_deb_822::parse_deb_822::Deb822Item;
     use crate::transform_deb_822::parse_deb_822::Deb822Value;
-    use crate::types::AutocompleteFilter;
-    use clap::Args;
+    #[cfg(feature = "suggest")]
+    use super::AutocompleteFilter;
 
     /// The filters that are applied within a single package index file.
-    #[derive(Debug, Clone, Args)]
-    #[command(rename_all = "kebab-case")]
+    #[derive(Debug, Clone, Default)]
     pub struct PackageFilter {
-        /// display only packages with names in PACKAGE_NAMES
         pub package_names: Vec<String>,
-
-        /// show info for binary children of source packages
-        #[arg(short = 'S', long)]
         pub source_and_binary: bool,
     }
 
+    #[cfg(feature = "suggest")]
     #[derive(Debug, PartialEq)]
-    pub enum SuggestiblePackages {
+    pub enum SuggestibleFields {
         Packages(String),
     }
 
     impl Filter<Deb822Entry> for PackageFilter {
-        /// Filter using `package_names`, matching it against the `Package` 
+        /// Filter using `package_names`, matching it against the `Package`
         /// field as well as, if `source_and_binary` is true, the `Source`
         /// field.
         fn matches(&self, (key, value): &Deb822Entry) -> bool {
-            if 
-                let Deb822Value::Str(value) = value
+            if
+            let Deb822Value::Str(value) = value
                 && any![
                     key == "Package",
                     self.source_and_binary && key == "Source",
                 ]
             {
                 self.package_names.is_empty()
-                || self.package_names.contains(value)
-            } 
-            else 
+                    || self.package_names.contains(value)
+            }
+            else
             {
                 false
             }
         }
     }
 
+    #[cfg(feature = "suggest")]
     impl AutocompleteFilter<Deb822Entry> for PackageFilter {
-        type Field = SuggestiblePackages;
+        type Field = SuggestibleFields;
         type Completion = Option<String>;
-    
+
         fn autocomplete_matches(&self, (key, candidate_value): Deb822Entry, partial_input: &Self::Field) -> Self::Completion {
             match partial_input {
-                SuggestiblePackages::Packages(partial_input) => {
-                    if 
-                        let Deb822Value::Str(candidate_value) = candidate_value
+                SuggestibleFields::Packages(partial_input) => {
+                    if
+                    let Deb822Value::Str(candidate_value) = candidate_value
                         && any![
                             key == "Package",
                             self.source_and_binary && key == "Source",
                         ]
                         && partial_input.starts_with(partial_input)
                         && !self.package_names.iter().any(|existing_package_name|
-                            partial_input.starts_with(existing_package_name)
-                        )
+                        partial_input.starts_with(existing_package_name)
+                    )
                     {
                         Some(candidate_value)
                     }
-                    else 
+                    else
                     {
                         None
                     }
                 },
             }
         }
-        
+
     }
 
     impl Filter<Deb822Item> for PackageFilter {
@@ -303,53 +279,128 @@ pub mod package_filter {
         }
     }
 
+    #[cfg(feature = "suggest")]
     impl AutocompleteFilter<Deb822Item> for PackageFilter {
-        type Field = SuggestiblePackages;
+        type Field = SuggestibleFields;
         type Completion = Vec<String>;
-        
+
         fn autocomplete_matches(&self, candidate: Deb822Item, partial_input: &Self::Field) -> Self::Completion {
             candidate.into_iter().filter_map(|entry| self.autocomplete_matches(entry, partial_input)).collect()
         }
-        
+
     }
 }
 
-pub mod release_cache_result {
-    /// Result for use when querying a master Release file's cache file.
-    pub enum ReleaseCacheResult<T, E = anyhow::Error> {
-        Ok(T),
-        NotARepository,
-        Err(E)
-    }
+fn parse_as_base_url(url: impl IntoUrl) -> anyhow::Result<Url> {
+    let out = url.into_url()?;
+    ensure!(!out.cannot_be_a_base(), "Provided url is not a base");
+    Ok(out)
+}
 
-    impl<T, E> ReleaseCacheResult<T, E> {
-        pub fn map<R>(self, f: impl FnOnce(T) -> R) -> ReleaseCacheResult<R, E> {
-            use ReleaseCacheResult::*;
-            match self {
-                Ok(t) => Ok(f(t)),
-                NotARepository => NotARepository,
-                Err(e) => Err(e),
+fn sort_key(package_index_ref: &ReleaseFileRef) -> impl Ord + use<> {
+    collection_info(package_index_ref)
+    .map(|x| x.architecture)
+    .filter(|&arch| arch != "source")
+    .unwrap_or_default()
+    .to_string()
+}
+
+/// Read, parse, and filter a single package index file.
+/// Returns a list of packages.
+async fn read_and_filter_file<R, F>(file: tokio::fs::File, flat_map: F) -> io::Result<Vec<R::Item>>
+where
+    F: Fn(Deb822Item) -> R,
+    R: IntoIterator
+{
+    BufReader::new(file.compat())
+    .lines()
+    .try_consume(async |st| { // TODO abstract the stream-chunking logic into [chunk_stream]
+        let section = st.chunk_by_delimiter(|line| line.is_empty());
+        let section = pin!(PinCell::new(section));
+        let mut section: PinMut<_> = section.as_ref().borrow_mut();
+
+        let mut acc = Vec::new();
+        loop {
+            let package = parse_deb_822_lines(PinMut::as_mut(&mut section)).collect().await;
+            let mapped = flat_map(package);
+            acc.extend(mapped);
+
+            if !PinMut::as_mut(&mut section).to_next_section() {
+                return acc
             }
         }
-    }
+    })
+    .await
+}
 
-    impl<T, E> From<Result<Option<T>, E>> for ReleaseCacheResult<T, E> {
-        fn from(value: Result<Option<T>, E>) -> Self {
-            match value {
-                Result::Ok(Some(t)) => ReleaseCacheResult::Ok(t),
-                Result::Ok(None) => ReleaseCacheResult::NotARepository,
-                Result::Err(e) => ReleaseCacheResult::Err(e),
-            }
+pub async fn run(Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Item>> {
+    use crate::cache::get_updated_package_indexes;
+
+    let url = parse_as_base_url(url)?;
+
+    let mut files = get_updated_package_indexes(url, |x| sca.matches(x)).await?;
+    files.sort_by_key(|(package_index, _file)| sort_key(package_index));
+
+    let filtered_packages = try_join_all(
+        files.into_iter().map(|(_file_ref, file)|
+            read_and_filter_file(file, |x|
+                Some(x).filter(|x| packages.matches(x))
+            )
+        )
+    ).await?
+        .into_iter()
+        .flatten()
+        .collect();
+
+    Ok(filtered_packages)
+    
+    // note that file descriptors are closed by drop before end of this scope
+}
+
+#[cfg(feature = "suggest")]
+pub async fn suggest<const WITH_FETCH: bool>(Args { url, sca, packages }: Args, partial_input: SuggestibleFields) -> anyhow::Result<Vec<String>> {
+    use crate::cache::no_update;
+    use SuggestibleFields::*;
+
+    match partial_input {
+        Url(partial_input) => {
+            Ok(no_update::get_urls_starting_with(partial_input).await?)
         }
-    }
+        _ if url.is_empty() => {
+            Ok(Vec::new())
+        }
 
-    impl<T, E> From<ReleaseCacheResult<T, E>> for Result<Option<T>, E> {
-        fn from(value: ReleaseCacheResult<T, E>) -> Self {
-            match value {
-                ReleaseCacheResult::Ok(t) => Result::Ok(Some(t)),
-                ReleaseCacheResult::NotARepository => Result::Ok(None),
-                ReleaseCacheResult::Err(e) => Result::Err(e),
-            }
+        Sca(partial_input) => {
+            let url = parse_as_base_url(url)?;
+
+            let mut file_refs = no_update::get_package_index_refs::<WITH_FETCH>(url).await?;
+            file_refs.sort_by_key(sort_key);
+
+            let filtered = file_refs.into_iter()
+                .filter_map(|file_ref| sca.autocomplete_matches(file_ref, &partial_input))
+                .collect();
+
+            Ok(filtered)
+        }
+
+        Packages(partial_input) => {
+            let url = parse_as_base_url(url)?;
+
+            let mut files = no_update::get_package_indexes::<WITH_FETCH>(url, |x| sca.matches(x)).await?;
+            files.sort_by_key(|(package_index, _file)| sort_key(package_index));
+
+            let package_names = try_join_all(
+                files.into_iter().map(|(_file_ref, file)|
+                    read_and_filter_file(file, |x|
+                        packages.autocomplete_matches(x, &partial_input)
+                    )
+                )
+            ).await?
+                .into_iter()
+                .flatten()
+                .collect();
+            
+            Ok(package_names)
         }
     }
 }

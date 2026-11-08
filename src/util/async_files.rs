@@ -18,7 +18,7 @@ pub struct LinesAsBytes<St> {
     inner: St,
 }
 
-impl<St: futures::TryStream<Ok = String>> LinesAsBytes<St> {
+impl<St: TryStream<Ok = String>> LinesAsBytes<St> {
     pub fn new(try_stream: St) -> Self {
         Self {
             next_yield_newline: false,
@@ -27,7 +27,7 @@ impl<St: futures::TryStream<Ok = String>> LinesAsBytes<St> {
     }
 }
 
-impl<St: futures::TryStream<Ok = String>> Stream for LinesAsBytes<St> {
+impl<St: TryStream<Ok = String>> Stream for LinesAsBytes<St> {
     type Item = Result<Cursor<String>, St::Error>;
 
     fn poll_next(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<Self::Item>> {

@@ -9,7 +9,8 @@ lto = true
 codegen-units = 1
 
 [features]
-web = ["dep:axum"]
+suggest = []
+cli-binary = ["dep:clap"]
 
 [dependencies]
 futures = "0.3.34"
@@ -25,8 +26,7 @@ async-compression = { version = "0.4.51", features = ["all-implementations", "bz
 nix = { version = "0.31.3", features = ["fs"] }
 pin-cell = "0.2.0"
 anyhow = "1.0.104"
-clap = { version = "4.6.7", features = ["derive", "env"] }
-axum = { version = "0.8.9", optional = true }
+clap = { version = "4.6.7", features = ["env"], optional = true }
 
 [dev-dependencies]
 serde-value = "0.7.0"
