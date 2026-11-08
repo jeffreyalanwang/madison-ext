@@ -3,8 +3,12 @@ name = "web"
 version = "0.1.0"
 edition = "2024"
 
+[profile.release]
+panic = "unwind"
+
 [dependencies]
-madison-ext = { path = "../madison-ext", features = ["suggest"] }
+madison-ext = { path = "../madison-ext", features = ["suggest", "serde"] }
 axum = { version = "0.8.9", features = ["tokio"] }
 clap = "4.6.7"
 tokio = "1.54.1"
+tower-http = { version = "0.7.1", features = ["catch-panic", "compression-gzip"] }

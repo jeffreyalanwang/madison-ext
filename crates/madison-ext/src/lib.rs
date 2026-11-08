@@ -24,8 +24,15 @@ mod cache;
 mod consts;
 mod macros;
 
+#[cfg(feature = "serde")]
+pub mod serde;
+
 #[cfg(test)]
 pub mod test_fixtures;
+
+// Return types
+pub struct Deb822Items(Vec<Deb822Item>);
+pub type Error = anyhow::Error;
 
 /// Env args that apply for the entire program execution.
 /// Must be applied with [Self::apply_env].
@@ -41,7 +48,7 @@ impl GlobalArgs {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Args {
     pub url: String,
     pub sca: CollectionFilter,
@@ -50,10 +57,10 @@ pub struct Args {
 
 #[cfg(feature = "suggest")]
 #[derive(Debug, PartialEq)]
-pub enum SuggestibleFields {
+pub enum SuggestibleField {
     Url(String),
-    Sca(collection_coords::SuggestibleFields),
-    Packages(package_filter::SuggestibleFields),
+    Sca(collection_coords::SuggestibleField),
+    Packages(package_filter::SuggestibleField),
 }
 
 pub trait Filter<T> {
@@ -149,7 +156,7 @@ pub mod collection_coords {
 
     #[cfg(feature = "suggest")]
     #[derive(Debug, PartialEq)]
-    pub enum SuggestibleFields {
+    pub enum SuggestibleField {
         Suite(String),
         Component(String),
         Architecture(String),
@@ -169,11 +176,11 @@ pub mod collection_coords {
 
     #[cfg(feature = "suggest")]
     impl AutocompleteFilter<ReleaseFileRef> for CollectionFilter {
-        type Field = SuggestibleFields;
+        type Field = SuggestibleField;
         type Completion = Option<String>;
 
         fn autocomplete_matches(&self, candidate: ReleaseFileRef, partial_input: &Self::Field) -> Self::Completion {
-            use SuggestibleFields::*;
+            use SuggestibleField::*;
 
             let Some(candidate) = collection_info(&candidate) else { return None };
             let suite_matches_other = self.suite.iter().any(|x| x == candidate.suite);
@@ -219,8 +226,8 @@ pub mod package_filter {
 
     #[cfg(feature = "suggest")]
     #[derive(Debug, PartialEq)]
-    pub enum SuggestibleFields {
-        Packages(String),
+    pub enum SuggestibleField {
+        PackageNames(String),
     }
 
     impl Filter<Deb822Entry> for PackageFilter {
@@ -247,12 +254,12 @@ pub mod package_filter {
 
     #[cfg(feature = "suggest")]
     impl AutocompleteFilter<Deb822Entry> for PackageFilter {
-        type Field = SuggestibleFields;
+        type Field = SuggestibleField;
         type Completion = Option<String>;
 
         fn autocomplete_matches(&self, (key, candidate_value): Deb822Entry, partial_input: &Self::Field) -> Self::Completion {
             match partial_input {
-                SuggestibleFields::Packages(partial_input) => {
+                SuggestibleField::PackageNames(partial_input) => {
                     if
                     let Deb822Value::Str(candidate_value) = candidate_value
                         && any![
@@ -284,7 +291,7 @@ pub mod package_filter {
 
     #[cfg(feature = "suggest")]
     impl AutocompleteFilter<Deb822Item> for PackageFilter {
-        type Field = SuggestibleFields;
+        type Field = SuggestibleField;
         type Completion = Vec<String>;
 
         fn autocomplete_matches(&self, candidate: Deb822Item, partial_input: &Self::Field) -> Self::Completion {
@@ -336,7 +343,7 @@ where
     .await
 }
 
-pub async fn run(Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Item>> {
+pub async fn run(Args { url, sca, packages }: Args) -> anyhow::Result<Deb822Items> {
     use crate::cache::get_updated_package_indexes;
 
     let url = parse_as_base_url(url)?;
@@ -355,15 +362,15 @@ pub async fn run(Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822
         .flatten()
         .collect();
 
-    Ok(filtered_packages)
+    Ok(Deb822Items(filtered_packages))
     
     // note that file descriptors are closed by drop before end of this scope
 }
 
 #[cfg(feature = "suggest")]
-pub async fn suggest<const WITH_FETCH: bool>(Args { url, sca, packages }: Args, partial_input: SuggestibleFields) -> anyhow::Result<Vec<String>> {
+pub async fn suggest<const WITH_FETCH: bool>(Args { url, sca, packages }: Args, partial_input: SuggestibleField) -> anyhow::Result<Vec<String>> {
     use crate::cache::no_update;
-    use SuggestibleFields::*;
+    use SuggestibleField::*;
 
     match partial_input {
         Url(partial_input) => {
