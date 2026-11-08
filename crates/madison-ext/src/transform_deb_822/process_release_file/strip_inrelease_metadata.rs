@@ -15,7 +15,7 @@ pub fn strip_inrelease_metadata(file: impl Stream<Item = String>) -> impl Stream
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::util::test_fixtures::{file_to_async_lines, unpack_data_file};
+    use crate::test_fixtures::{file_to_async_lines, unpack_data_file};
 
     #[tokio::test]
     async fn strips_gpg_data() {

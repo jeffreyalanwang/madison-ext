@@ -13,16 +13,19 @@ use url::Url;
 use crate::transform_deb_822::parse_deb_822::Deb822Item;
 use crate::transform_deb_822::parse_deb_822::parse_deb_822_lines;
 use crate::transform_deb_822::process_release_file::ReleaseFileRef;
-use crate::util::chunk_stream::StreamExt as _;
-use crate::util::try_stream_handler::TryStreamExt as _;
 use collection_coords::{CollectionFilter, collection_info};
 use package_filter::PackageFilter;
+use stream_util::chunk_stream::StreamExt as _;
+use stream_util::try_stream_handler::TryStreamExt as _;
 
-mod util;
 mod transform_deb_822;
 mod http;
 mod cache;
 mod consts;
+mod macros;
+
+#[cfg(test)]
+pub mod test_fixtures;
 
 /// Env args that apply for the entire program execution.
 /// Must be applied with [Self::apply_env].
@@ -69,11 +72,11 @@ pub trait AutocompleteFilter<T> {
 }
 
 pub mod collection_coords {
+    #[cfg(feature = "suggest")]
+    use super::AutocompleteFilter;
     use super::Filter;
     use crate::{consts::DIST, transform_deb_822::process_release_file::ReleaseFileRef};
     use std::{array, iter::zip};
-    #[cfg(feature = "suggest")]
-    use super::AutocompleteFilter;
 
     #[derive(Debug, Clone, Default)]
     pub struct CollectionCoords<T = String> {
@@ -199,13 +202,13 @@ pub mod collection_coords {
 }
 
 pub mod package_filter {
+    #[cfg(feature = "suggest")]
+    use super::AutocompleteFilter;
     use super::Filter;
     use crate::any;
     use crate::transform_deb_822::parse_deb_822::Deb822Entry;
     use crate::transform_deb_822::parse_deb_822::Deb822Item;
     use crate::transform_deb_822::parse_deb_822::Deb822Value;
-    #[cfg(feature = "suggest")]
-    use super::AutocompleteFilter;
 
     /// The filters that are applied within a single package index file.
     #[derive(Debug, Clone, Default)]

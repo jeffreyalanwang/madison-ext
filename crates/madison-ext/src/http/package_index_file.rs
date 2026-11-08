@@ -1,4 +1,5 @@
-use crate::{consts::{BZ2_EXTENSIONS, GZ_EXTENSIONS, XZ_EXTENSIONS}, http::HTTP_CLIENT, util::async_files::BytesTryStreamExt as _};
+use crate::{consts::{BZ2_EXTENSIONS, GZ_EXTENSIONS, XZ_EXTENSIONS}, http::HTTP_CLIENT};
+use stream_util::async_files::BytesTryStreamExt as _;
 use anyhow::Context;
 use async_compression::futures::bufread::{BzDecoder, GzipDecoder, XzDecoder};
 use futures::{AsyncBufRead, AsyncRead};

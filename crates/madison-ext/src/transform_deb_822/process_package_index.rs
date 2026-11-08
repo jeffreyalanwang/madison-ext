@@ -1,8 +1,8 @@
 use crate::consts::PRESERVE_KEYS;
-use crate::util::async_files::LinesStreamExt as _;
 use futures::io::BufReader;
 use futures::{AsyncBufRead, AsyncBufReadExt, AsyncRead, TryStreamExt as _};
 use std::future;
+use stream_util::async_files::LinesStreamExt as _;
 
 fn should_take(line: &String) -> bool {
     PRESERVE_KEYS.iter().any(|key| line.starts_with(key))
@@ -26,7 +26,7 @@ pub fn process_package_index(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::util::test_fixtures::{file_to_async_read, unpack_data_file};
+    use crate::test_fixtures::{file_to_async_read, unpack_data_file};
     use futures::AsyncReadExt;
     use std::pin::pin;
     use test_case::test_case;

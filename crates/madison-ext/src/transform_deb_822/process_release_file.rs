@@ -91,7 +91,7 @@ pub async fn map_and_filter_package_index_refs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::util::test_fixtures::{file_to_async_lines, unpack_data_file};
+    use crate::test_fixtures::{file_to_async_lines, unpack_data_file};
 
     #[tokio::test]
     async fn yields_any_values() {

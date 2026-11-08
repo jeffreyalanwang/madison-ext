@@ -82,7 +82,7 @@ macro_rules! unpack_data_file {
     ) => {
         #[allow(unused)]
         let (mut metadata, file) = 
-            $crate::util::test_fixtures::data_file($filename).unwrap();
+            $crate::test_fixtures::data_file($filename).unwrap();
         
         let $file_var $(: $file_var_type)? = $( ($file_convert_fn) )?(file);
 

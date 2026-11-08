@@ -1,34 +1,8 @@
-[package]
-name = "madison-ext"
-version = "0.1.0"
-edition = "2024"
+[workspace]
+resolver = "3"
+members = ["crates/*"]
 
 [profile.release]
 strip = true
 lto = true
 codegen-units = 1
-
-[features]
-suggest = []
-cli-binary = ["dep:clap"]
-
-[dependencies]
-futures = "0.3.34"
-pin-project = "1.1.13"
-reqwest = { version = "0.13.5", features = ["stream"] }
-stream-find = "0.3.0"
-tokio = { version = "1.54.0", features = ["macros", "rt-multi-thread"] }
-tokio-util = { version = "0.7.20", features = ["compat"] }
-url = { version = "2.5.8", features = ["serde"] }
-sea-orm = { version = "2.0.4", features = ["sqlx-sqlite", "runtime-tokio"] }
-tokio-stream = "0.1.19"
-async-compression = { version = "0.4.51", features = ["all-implementations", "bzip2", "gzip", "xz"] }
-nix = { version = "0.31.3", features = ["fs"] }
-pin-cell = "0.2.0"
-anyhow = "1.0.104"
-clap = { version = "4.6.7", features = ["env"], optional = true }
-
-[dev-dependencies]
-serde-value = "0.7.0"
-metadata-gen = "0.0.9"
-test-case = "3.4.1"

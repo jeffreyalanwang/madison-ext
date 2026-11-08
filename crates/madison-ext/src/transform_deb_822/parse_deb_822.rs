@@ -136,7 +136,7 @@ pub fn parse_deb_822_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::util::test_fixtures::{file_to_async_lines, unpack_data_file};
+    use crate::test_fixtures::{file_to_async_lines, unpack_data_file};
 
     #[tokio::test]
     async fn no_blank_keys_or_empty_values_for_valid_input() {
