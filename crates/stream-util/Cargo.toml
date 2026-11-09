@@ -4,6 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-futures = "0.3.34"
+futures = { version = "0.3.34", features = ["alloc"] }
 tokio-util = { version = "0.7.20", features = ["compat"] }
 pin-project = "1.1.13"

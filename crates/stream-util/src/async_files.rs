@@ -7,6 +7,7 @@ use pin_project::pin_project;
 use std::io;
 use std::io::Cursor;
 use std::task::Poll;
+use futures::stream::{IntoAsyncRead, MapErr};
 use tokio_util::bytes::Bytes;
 use tokio_util::compat::TokioAsyncReadCompatExt as _;
 use tokio_util::io::StreamReader;
@@ -56,19 +57,23 @@ impl<T: TryStream<Ok = String, Error = io::Error>> LinesStreamExt for T {
     }
 }
 
-pub trait BytesTryStreamExt<E> {
-    fn into_boxed_buf_read(self) -> impl AsyncBufRead;
+pub trait BytesTryStreamExt<St, E>
+where
+    St: TryStream<Ok = Bytes, Error = E>,
+{
+    fn into_boxed_buf_read(self) -> BufReader<IntoAsyncRead<MapErr<St, fn(E) -> io::Error>>>;
     fn lines(self) -> impl Stream<Item = Result<String, E>>;
 }
 
-impl<T, E> BytesTryStreamExt<E> for T 
-where 
+impl<St, E> BytesTryStreamExt<St, E> for St
+where
+    St: TryStream<Ok = Bytes, Error = E>,
     E: core::error::Error + Send + Sync + 'static,
-    T: TryStream<Ok = Bytes, Error = E> 
 {
-    fn into_boxed_buf_read(self) -> impl AsyncBufRead {
+    fn into_boxed_buf_read(self) -> BufReader<IntoAsyncRead<MapErr<St, fn(E) -> io::Error>>> {
+        let f: fn(E) -> io::Error = io::Error::other;
         let async_read = self
-            .map_err(std::io::Error::other)
+            .map_err(f)
             .into_async_read();
         BufReader::new(async_read)
     }

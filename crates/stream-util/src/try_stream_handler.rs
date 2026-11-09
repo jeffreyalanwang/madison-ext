@@ -1,15 +1,16 @@
-use std::{cell::RefCell, pin::Pin, rc::Rc, task::{Context, Poll}};
-
 use futures::TryStream;
+use futures::channel::oneshot::Receiver;
 use pin_project::pin_project;
+use std::task::ready;
+use std::{pin::Pin, task::{Context, Poll}};
 use try_stream_wrapper::TryStreamWrapper;
 
 mod try_stream_wrapper {
+    use futures::channel::oneshot;
+    use futures::channel::oneshot::{Receiver, Sender};
     use futures::{Stream, TryStream};
     use pin_project::pin_project;
-    use std::cell::RefCell;
     use std::pin::Pin;
-    use std::rc::Rc;
     use std::task::{Context, Poll, ready};
 
     /// Wraps a TryStream `source` and returns its unwrapped values until
@@ -20,44 +21,44 @@ mod try_stream_wrapper {
     pub struct TryStreamWrapper<St: TryStream> {        
         #[pin]
         source: St,
-        error_out: Rc<RefCell<Option<St::Error>>>,
+        error_out: Option<Sender<St::Error>>,
     }
 
     impl<St: TryStream> TryStreamWrapper<St> {
-        pub(super) fn new(source: St) -> (Self, Rc<RefCell<Option<St::Error>>>) {
-            let error_out = Rc::new(RefCell::new(None));
+        pub(super) fn new(source: St) -> (Self, Receiver<St::Error>) {
+            let (sender, receiver) = oneshot::channel();
             return (
                 Self {
                     source,
-                    error_out: error_out.clone(),
+                    error_out: Some(sender),
                 },
-                error_out,
+                receiver,
             )
         }
     }
 
     impl<St: TryStream> Stream for TryStreamWrapper<St> {
         type Item = St::Ok;
-        
-        fn size_hint(&self) -> (usize, Option<usize>) {
-            self.source.size_hint()
-        }
 
         fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
             let this = self.project();
 
-            if this.error_out.borrow().is_some() {
+            if this.error_out.is_none() {
                 return Poll::Pending;
             }
 
             match ready!(this.source.try_poll_next(cx)) {
                 Some(Err(error)) => {
-                    this.error_out.replace(Some(error));
+                    let _ = this.error_out.take().unwrap().send(error);
                     Poll::Pending
                 }
                 Some(Ok(value)) => Poll::Ready(Some(value)),
                 None => Poll::Ready(None),
             }
+        }
+
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            self.source.size_hint()
         }
     }
 }
@@ -66,7 +67,9 @@ mod try_stream_wrapper {
 struct TryStreamHandler<Fut, E> {
     #[pin]
     future: Fut,
-    error_out: Rc<RefCell<Option<E>>>,
+
+    #[pin]
+    error_out: Receiver<E>,
 }
 
 impl<Fut: Future, E> Future for TryStreamHandler<Fut, E> {
@@ -75,23 +78,10 @@ impl<Fut: Future, E> Future for TryStreamHandler<Fut, E> {
     fn poll(self: Pin<&mut Self>, cx: &mut Context) -> Poll<Self::Output> {
         let this = self.project();
 
-        match this.future.poll(cx) {
-            Poll::Ready(future_result) => {
-                Poll::Ready(Ok(future_result))
-            }
-            
-            // We clear `error_out`, so caution: re-polling this
-            // [TryStreamHandler] after it returns an error might
-            // cause its inner future to re-poll the original stream.
-            Poll::Pending 
-                if let Some(error) = this.error_out.take() 
-            => {
-                Poll::Ready(Err(error))
-            }
-
-            Poll::Pending => {
-                Poll::Pending
-            }
+        if let Poll::Ready(future_result) = this.future.poll(cx) {
+            Poll::Ready(Ok(future_result))
+        } else {
+            Poll::Ready(Err(ready!(this.error_out.poll(cx)).unwrap()))
         }
     }
 }

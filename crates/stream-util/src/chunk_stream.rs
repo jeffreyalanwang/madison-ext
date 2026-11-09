@@ -80,7 +80,7 @@ where
     /// reading the following chunk from the same underlying stream.
     /// 
     /// Returns [true] as long as the inner stream is not exhausted.
-    pub fn to_next_section(self: Pin<&mut Self>) -> bool {
+    pub fn discard_section_remaining(self: Pin<&mut Self>) -> bool {
         let this = self.project();
         let can_continue = *this.state != State::InnerExhausted;
         if can_continue {

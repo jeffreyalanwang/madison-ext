@@ -1,22 +1,21 @@
 use anyhow::ensure;
+use atomic_pincell::AtomicRefCell;
+use futures::AsyncBufReadExt as _;
 use futures::future::try_join_all;
 use futures::io::BufReader;
-use futures::{AsyncBufReadExt as _, StreamExt as _};
-use pin_cell::{PinCell, PinMut};
 use reqwest::IntoUrl;
 use std::io;
 use std::path::PathBuf;
 use std::pin::pin;
+use stream_util::chunk_stream::StreamExt as _;
+use stream_util::try_stream_handler::TryStreamExt as _;
 use tokio_util::compat::TokioAsyncReadCompatExt as _;
 use url::Url;
 
-use crate::transform_deb_822::parse_deb_822::Deb822Item;
-use crate::transform_deb_822::parse_deb_822::parse_deb_822_lines;
-use crate::transform_deb_822::process_release_file::ReleaseFileRef;
 use collection_coords::{CollectionFilter, collection_info};
 use package_filter::PackageFilter;
-use stream_util::chunk_stream::StreamExt as _;
-use stream_util::try_stream_handler::TryStreamExt as _;
+use transform_deb_822::parse_deb_822::{self, collect_deb_822_lines};
+use transform_deb_822::process_release_file::ReleaseFileRef;
 
 mod transform_deb_822;
 mod http;
@@ -24,14 +23,13 @@ mod cache;
 mod consts;
 mod macros;
 
-#[cfg(feature = "serde")]
-pub mod serde;
-
 #[cfg(test)]
 pub mod test_fixtures;
 
 // Return types
-pub struct Deb822Items(Vec<Deb822Item>);
+pub use parse_deb_822::Deb822Item;
+
+
 pub type Error = anyhow::Error;
 
 /// Env args that apply for the entire program execution.
@@ -243,7 +241,7 @@ pub mod package_filter {
                 ]
             {
                 self.package_names.is_empty()
-                    || self.package_names.contains(value)
+                || self.package_names.contains(value)
             }
             else
             {
@@ -285,7 +283,7 @@ pub mod package_filter {
 
     impl Filter<Deb822Item> for PackageFilter {
         fn matches(&self, item: &Deb822Item) -> bool {
-            item.iter().any(|entry| self.matches(entry))
+            item.into_iter().any(|entry| self.matches(entry))
         }
     }
 
@@ -320,22 +318,22 @@ fn sort_key(package_index_ref: &ReleaseFileRef) -> impl Ord + use<> {
 async fn read_and_filter_file<R, F>(file: tokio::fs::File, flat_map: F) -> io::Result<Vec<R::Item>>
 where
     F: Fn(Deb822Item) -> R,
-    R: IntoIterator
+    R: IntoIterator,
 {
     BufReader::new(file.compat())
     .lines()
     .try_consume(async |st| { // TODO abstract the stream-chunking logic into [chunk_stream]
         let section = st.chunk_by_delimiter(|line| line.is_empty());
-        let section = pin!(PinCell::new(section));
-        let mut section: PinMut<_> = section.as_ref().borrow_mut();
+        let section = pin!(AtomicRefCell::new_pinned(section));
+        let mut section = section.as_ref().borrow_pin_mut();
 
         let mut acc = Vec::new();
         loop {
-            let package = parse_deb_822_lines(PinMut::as_mut(&mut section)).collect().await;
+            let package = collect_deb_822_lines(section.get_pin_mut()).await;
             let mapped = flat_map(package);
             acc.extend(mapped);
 
-            if !PinMut::as_mut(&mut section).to_next_section() {
+            if !section.get_pin_mut().discard_section_remaining() {
                 return acc
             }
         }
@@ -343,7 +341,7 @@ where
     .await
 }
 
-pub async fn run(Args { url, sca, packages }: Args) -> anyhow::Result<Deb822Items> {
+pub async fn run(Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Item>> {
     use crate::cache::get_updated_package_indexes;
 
     let url = parse_as_base_url(url)?;
@@ -362,7 +360,7 @@ pub async fn run(Args { url, sca, packages }: Args) -> anyhow::Result<Deb822Item
         .flatten()
         .collect();
 
-    Ok(Deb822Items(filtered_packages))
+    Ok(filtered_packages)
     
     // note that file descriptors are closed by drop before end of this scope
 }

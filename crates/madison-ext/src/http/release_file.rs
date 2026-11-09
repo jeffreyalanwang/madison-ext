@@ -4,11 +4,11 @@ use crate::http::etag::select_etag;
 use crate::http::{HTTP_CLIENT, ReqwestByteStream};
 use crate::transform_deb_822::process_release_file::ReleaseFileRef;
 use crate::transform_deb_822::process_release_file::map_and_filter_package_index_refs;
-use stream_util::async_files::BytesTryStreamExt as _;
-use stream_util::try_stream_handler::TryStreamExt;
+use futures::StreamExt as _;
 use futures::stream::FuturesUnordered;
 use reqwest::{Response, StatusCode, Url};
-use stream_find::StreamFind;
+use stream_util::async_files::BytesTryStreamExt as _;
+use stream_util::try_stream_handler::TryStreamExt;
 
 /// Result for use when querying a master Release file's cache file.
 pub enum ReleaseCacheResult<T, E = anyhow::Error> {
@@ -163,33 +163,27 @@ async fn try_fetch_and_process_release_file(url: Url) -> ReleaseCacheResult<Rele
 pub async fn try_find_and_fetch(url: Url) -> ReleaseCacheResult<ReleaseFetchData, reqwest::Error> {
     let file_urls = guess_release_file_urls(url);
     let results = file_urls.into_iter().map(try_fetch_and_process_release_file);
-    
+    let mut stream: FuturesUnordered<_> = results.collect();
+
     let mut any_were_empty = false;
     let mut first_error = None;
-    let first_ok = results
-        .collect::<FuturesUnordered<_>>()
-        .find_map(async |result| {
-            match result {
-                Ok { .. } => Some(result),
-                NotARepository => {
-                    any_were_empty = true;
-                    None
-                }
-                Err(err) => {
-                    first_error.get_or_insert(err);
-                    None
-                }
+    while let Some(result) = stream.next().await {
+        match result {
+            Ok { .. } => return result,
+            NotARepository => {
+                any_were_empty = true;
             }
-        })
-        .await;
-
-    first_ok.unwrap_or_else(|| {
-        if any_were_empty {
-            NotARepository
-        } else if let Some(error) = first_error {
-            Err(error)
-        } else {
-            NotARepository
+            Err(err) => {
+                first_error.get_or_insert(err);
+            }
         }
-    })
+    }
+
+    if any_were_empty {
+        NotARepository
+    } else if let Some(error) = first_error {
+        Err(error)
+    } else {
+        NotARepository
+    }
 }

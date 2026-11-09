@@ -7,7 +7,7 @@ use reqwest::Response;
 use std::pin::Pin;
 use url::Url;
 
-fn decompress_by_basename<'read>(basename: &str, buf_read: impl AsyncBufRead + 'read) -> Pin<Box<dyn AsyncRead + 'read>> {
+fn decompress_by_basename<'read>(basename: &str, buf_read: impl AsyncBufRead + Send + 'read) -> Pin<Box<dyn AsyncRead + Send + 'read>> {
     match basename {
         _ if XZ_EXTENSIONS.iter().any(|ext| basename.ends_with(ext)) => {
             Box::pin(XzDecoder::new(buf_read))
@@ -24,7 +24,7 @@ fn decompress_by_basename<'read>(basename: &str, buf_read: impl AsyncBufRead + '
     }
 }
 
-pub async fn fetch(url: Url) -> anyhow::Result<impl AsyncRead> {
+pub async fn fetch(url: Url) -> anyhow::Result<impl AsyncRead + Send> {
     let basename = url.path_segments().unwrap()
         .into_iter()
         .filter(|s| !s.is_empty())

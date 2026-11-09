@@ -1,30 +1,28 @@
-use std::collections::HashMap;
-use axum::RequestPartsExt as _;
 use axum::extract::FromRequestParts;
-use axum::http::request::Parts;
 use axum::http::Uri;
+use axum::http::request::Parts;
+use std::collections::HashMap;
 
-pub struct QueryArgs(madison_ext::Args);
-pub struct SuggestArgs(madison_ext::Args, madison_ext::SuggestibleField);
+pub struct QueryArgs(pub madison_ext::Args);
+pub struct SuggestArgs(pub madison_ext::Args, pub madison_ext::SuggestibleField);
 
 /// Collects repeatable values.
-struct Query(HashMap<&'_ str, Vec<&'_ str>>);
+struct Query<'a>(HashMap<&'a str, Vec<&'a str>>);
 
-impl From<&Uri> for Query {
-    fn from(value: &Uri) -> Self<'_> {
-        let map = value.query().unwrap_or_default()
-            .split('&')
-            .map(|s| s.split_once('=').unwrap_or_else(|| (s, "")))
-            .flat_map(|(key, val)| val.split(',').map(|v| (key, v)))
-            .fold(HashMap::new(), |mut acc, (k, v)| {
-                acc.entry(k).or_default().push(v);
-                acc
-            });
+impl<'source> From<&'source Uri> for Query<'source> {
+    fn from(value: &'source Uri) -> Self {
+        let mut map = HashMap::<&'source str, Vec<&'source str>>::new();
+
+        for param_entry_str in value.query().unwrap_or_default().split('&') {
+            let (key, val_str) = param_entry_str.split_once('=').unwrap_or_else(|| (param_entry_str, ""));
+            map.entry(key).or_default().extend(val_str.split(','));
+        }
+
         Self(map)
     }
 }
 
-impl Query {
+impl Query<'_> {
     pub fn take(&mut self, key: &str) -> impl Iterator<Item=&str> {
         self.0.remove(key).into_iter().flatten()
     }
@@ -50,9 +48,9 @@ fn extract_args(query: &mut Query) -> Option<madison_ext::Args> {
     let out = madison_ext::Args {
         url: query.take_string("url")?,
         sca: CollectionFilter {
-            suite: query.remove("s").take_strings(),
-            component: query.remove("c").take_strings(),
-            architecture: query.remove("a").take_strings(),
+            suite: query.take_strings("s"),
+            component: query.take_strings("c"),
+            architecture: query.take_strings("a"),
         },
         packages: PackageFilter {
             package_names: query.take_strings("package"),
@@ -69,11 +67,11 @@ fn extract_suggest(query: &mut Query) -> Option<madison_ext::SuggestibleField> {
     use madison_ext::package_filter::SuggestibleField::*;
 
     let partial_input = query.take_string("partial_input").unwrap_or_default();
-    let field = match query.take("suggest_field")? {
+    let field = match query.take("suggest_field").last()? {
         "url" => Url(partial_input),
-        's' => Sca(Suite(partial_input)),
-        'c' => Sca(Component(partial_input)),
-        'a' => Sca(Architecture(partial_input)),
+        "s" => Sca(Suite(partial_input)),
+        "c" => Sca(Component(partial_input)),
+        "a" => Sca(Architecture(partial_input)),
         "package" => Packages(PackageNames(partial_input)),
         _ => return None,
     };
@@ -83,16 +81,17 @@ fn extract_suggest(query: &mut Query) -> Option<madison_ext::SuggestibleField> {
 
 impl FromRequestParts<()> for QueryArgs {
     type Rejection = ();
-    async fn from_request_parts(parts: &mut Parts, _: ()) -> Result<Self, Self::Rejection> {
-        let mut query = parts.uri.into();
+    async fn from_request_parts(parts: &mut Parts, _: &()) -> Result<Self, Self::Rejection> {
+        let mut query = (&parts.uri).into();
         let args = extract_args(&mut query).ok_or(())?;
         Ok(Self(args))
     }
 }
+
 impl FromRequestParts<()> for SuggestArgs {
     type Rejection = ();
-    async fn from_request_parts(parts: &mut Parts, _: ()) -> Result<Self, Self::Rejection> {
-        let mut query = parts.uri.into();
+    async fn from_request_parts(parts: &mut Parts, _: &()) -> Result<Self, Self::Rejection> {
+        let mut query = (&parts.uri).into();
         let args = extract_args(&mut query).ok_or(())?;
         let suggest = extract_suggest(&mut query).ok_or(())?;
         Ok(Self(args, suggest))

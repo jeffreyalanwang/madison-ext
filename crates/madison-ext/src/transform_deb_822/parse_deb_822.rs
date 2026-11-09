@@ -1,10 +1,12 @@
 use futures::stream::FusedStream;
-use futures::{Stream, StreamExt};
+use futures::{Stream, StreamExt as _};
 use pin_project::pin_project;
 use std::pin::Pin;
 use std::task::{Context, Poll, ready};
+use std::{slice, vec};
 
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize), serde(untagged))]
 pub enum Deb822Value {
     Str(String),
     Entries(Vec<Vec<String>>),
@@ -12,7 +14,37 @@ pub enum Deb822Value {
 
 pub type Deb822Entry = (String, Deb822Value);
 
-pub type Deb822Item = Vec<Deb822Entry>;
+#[derive(Debug, Clone)]
+pub struct Deb822Item(pub Vec<Deb822Entry>);
+
+impl IntoIterator for Deb822Item {
+    type Item = Deb822Entry;
+    type IntoIter = vec::IntoIter<Self::Item>;
+    fn into_iter(self) -> Self::IntoIter {
+        let Self(inner) = self;
+        inner.into_iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a Deb822Item {
+    type Item = &'a Deb822Entry;
+    type IntoIter = slice::Iter<'a, Deb822Entry>;
+    fn into_iter(self) -> Self::IntoIter {
+        let Deb822Item(inner) = self;
+        inner.into_iter()
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for Deb822Item {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer
+    {
+        let mapped = self.into_iter().map(|(a, b)| (a, b));
+        serializer.collect_map(mapped)
+    }
+}
 
 #[pin_project]
 #[must_use = "streams do nothing unless polled"]
@@ -131,6 +163,14 @@ pub fn parse_deb_822_lines(
         stream: item.fuse(),
         next_item: None,
     }
+}
+
+pub async fn collect_deb_822_lines(
+    item: impl Stream<Item = String>,
+) -> Deb822Item {
+    let stream = parse_deb_822_lines(item);
+    let entries = stream.collect().await;
+    Deb822Item(entries)
 }
 
 #[cfg(test)]

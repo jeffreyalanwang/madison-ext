@@ -1,4 +1,7 @@
-#[cfg(feature = "cli-binary")]
+#[cfg(not(feature = "bin-deps"))]
+compile_error!("The binary target requires the 'bin-deps' feature to be built.");
+
+#[cfg(feature = "bin-deps")]
 #[tokio::main]
 async fn main() {
     use clap::{arg, ValueHint, ArgAction};
