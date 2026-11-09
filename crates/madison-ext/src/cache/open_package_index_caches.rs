@@ -62,7 +62,7 @@ async fn trap_drop_future<R>(trap: impl FnOnce(), f: impl AsyncFnOnce() -> R) ->
     let guard = CallOnDrop(Some(trap));
     let r = f().await;
     guard.forget();
-    return r;
+    r
 }
 
 /// Open or initialize a file at a given path, 
@@ -119,7 +119,7 @@ async fn open_or_init_exclusive(path: impl AsRef<Path>, init: impl AsyncFnOnce(&
     // Reopen with read-only (shared) lock, and return.
     drop(tmp_file);
     let file = open_with_read_lock(&path).await?.unwrap();
-    return Ok(file);
+    Ok(file)
 
 }
 
@@ -154,9 +154,8 @@ pub async fn open_or_fetch_package_index_caches(package_indexes: impl IntoIterat
             open_or_init_exclusive(path, async |file| {
                 let fetch = http::package_index_file::fetch(file_ref.url.clone()).await?;
                 let mut processed = process_package_index(fetch).compat();
-                Ok({
-                    copy_buf(&mut processed, file).await?;
-                })
+                copy_buf(&mut processed, file).await?;
+                Ok(())
             }).await.map(|file| (file_ref, file))
         })
     ).await

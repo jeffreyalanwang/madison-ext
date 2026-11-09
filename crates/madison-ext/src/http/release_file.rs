@@ -40,7 +40,7 @@ impl<T, E> ReleaseCacheResult<T, E> {
 ///     $longest_parent_or_grandparent_dir_url/dist
 fn guess_dir_containing_release_file(url: Url) -> impl IntoIterator<Item = Url> {
     let url_and_parent = 
-        if let Some(basename) = url.path_segments().unwrap().last() 
+        if let Some(basename) = url.path_segments().unwrap().next_back()
             && !basename.is_empty() 
         {
             let mut vec = vec![url.clone(), url];
@@ -73,14 +73,13 @@ fn guess_dir_containing_release_file(url: Url) -> impl IntoIterator<Item = Url> 
             None
         }
     };
-    let expanded_set = url_and_parent.into_iter()
+
+    url_and_parent.into_iter()
         .flat_map(|x| {
             let y = x.join(DIST_WITH_TRAILING_SLASH).unwrap();
             [x, y]
         })
-        .chain(trailer);
-
-    return expanded_set;
+        .chain(trailer)
 }
 
 /// Return a list of [Url]s (in preferred order)

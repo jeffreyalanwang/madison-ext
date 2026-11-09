@@ -27,7 +27,7 @@ mod try_stream_wrapper {
     impl<St: TryStream> TryStreamWrapper<St> {
         pub(super) fn new(source: St) -> (Self, Receiver<St::Error>) {
             let (sender, receiver) = oneshot::channel();
-            return (
+            (
                 Self {
                     source,
                     error_out: Some(sender),

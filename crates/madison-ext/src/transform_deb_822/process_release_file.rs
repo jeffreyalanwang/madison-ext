@@ -62,7 +62,7 @@ impl ReleaseFileRef {
 ///
 /// # Arguments
 /// * file: The exact contents of the Release or InRelease file,
-///     as a Stream of lines.
+///   as a Stream of lines.
 /// * url: The URL of the Release file or its parent directory.
 ///
 /// Returns empty if none were found.

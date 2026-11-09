@@ -14,7 +14,6 @@ use sea_orm::ModelTrait as _;
 use sea_orm::TransactionTrait;
 use sea_orm::raw_sql;
 use url::Url;
-use crate::cache::get_package_index_refs;
 
 async fn query_best_repo_index_for_repo_url(db: &impl ConnectionTrait, query_url: &Url) -> anyhow::Result<Option<repo_index::Model>> {
     let query_url: String = query_url.join(DIST_WITH_TRAILING_SLASH)?.into();

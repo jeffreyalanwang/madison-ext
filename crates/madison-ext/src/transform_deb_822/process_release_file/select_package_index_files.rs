@@ -19,7 +19,7 @@ fn find_extension_priority(basename: &str) -> Option<(usize, &str)> {
 
 /// Returns [None] if not a possible package index file.
 fn key_and_priority(url: &Url) -> Option<(&str, usize)> {
-    let basename = url.path_segments()?.last()?;
+    let basename = url.path_segments()?.next_back()?;
     let (priority, extension) = find_extension_priority(basename)?;
 
     let href_without_extension = 

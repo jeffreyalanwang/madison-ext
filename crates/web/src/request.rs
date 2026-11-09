@@ -14,7 +14,7 @@ impl<'source> From<&'source Uri> for Query<'source> {
         let mut map = HashMap::<&'source str, Vec<&'source str>>::new();
 
         for param_entry_str in value.query().unwrap_or_default().split('&') {
-            let (key, val_str) = param_entry_str.split_once('=').unwrap_or_else(|| (param_entry_str, ""));
+            let (key, val_str) = param_entry_str.split_once('=').unwrap_or((param_entry_str, ""));
             map.entry(key).or_default().extend(val_str.split(','));
         }
 

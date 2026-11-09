@@ -162,7 +162,7 @@ pub mod collection_coords {
 
     impl Filter<ReleaseFileRef> for CollectionFilter {
         fn matches(&self, package_index_file: &ReleaseFileRef) -> bool {
-            let Some(actual) = collection_info(&package_index_file) else {
+            let Some(actual) = collection_info(package_index_file) else {
                 return self.iter().all(|x| x.is_empty());
             };
             zip(self.iter(), actual).all(|(self_values, act)|
@@ -180,7 +180,7 @@ pub mod collection_coords {
         fn autocomplete_matches(&self, candidate: ReleaseFileRef, partial_input: &Self::Field) -> Self::Completion {
             use SuggestibleField::*;
 
-            let Some(candidate) = collection_info(&candidate) else { return None };
+            let candidate = collection_info(&candidate)?;
             let suite_matches_other = self.suite.iter().any(|x| x == candidate.suite);
             let component_matches_other = self.component.iter().any(|x| x == candidate.component);
             let architecture_matches_other = self.architecture.iter().any(|x| x == candidate.architecture);

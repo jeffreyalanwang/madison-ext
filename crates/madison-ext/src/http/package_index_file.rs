@@ -26,9 +26,7 @@ fn decompress_by_basename<'read>(basename: &str, buf_read: impl AsyncBufRead + S
 
 pub async fn fetch(url: Url) -> anyhow::Result<impl AsyncRead + Send> {
     let basename = url.path_segments().unwrap()
-        .into_iter()
-        .filter(|s| !s.is_empty())
-        .last()
+        .rfind(|s| !s.is_empty())
         .context("Expected a URL with a basename")?
         .to_string();
 

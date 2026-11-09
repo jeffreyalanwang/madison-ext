@@ -4,7 +4,7 @@ use futures::{AsyncBufRead, AsyncBufReadExt, AsyncRead, TryStreamExt as _};
 use std::future;
 use stream_util::async_files::LinesStreamExt as _;
 
-fn should_take(line: &String) -> bool {
+fn should_take(line: &str) -> bool {
     PRESERVE_KEYS.iter().any(|key| line.starts_with(key))
     || line.trim().is_empty()
 }
@@ -12,12 +12,12 @@ fn should_take(line: &String) -> bool {
 /// Filter a package index into one that.
 pub fn process_package_index(
     file: impl AsyncRead,
-) -> impl AsyncRead + AsyncBufRead {
+) -> impl AsyncBufRead {
     BufReader::new(file)
         .lines()
         .try_filter_map(|line|
             future::ready(Ok(
-                Some(line).filter(should_take)
+                Some(line).filter(|x| should_take(x))
             ))
         )
         .lines_reader()

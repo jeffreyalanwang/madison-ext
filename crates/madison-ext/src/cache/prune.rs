@@ -19,10 +19,10 @@ pub async fn prune_package_indexes(db: &impl ConnectionTrait) -> anyhow::Result<
 
     join_all( // run all even if one errors
         hashes_in_db.iter()
-        .map(|hash| hash_to_path(&hash))
-        .map(|path| tokio::fs::remove_file(path))
+        .map(|x| hash_to_path(x))
+        .map(tokio::fs::remove_file)
     ).await
         .into_iter()
-        .map(|result| result.map_err(Into::into))
-        .collect()
+        .try_for_each(|x| x)
+        .map_err(Into::into)
 }

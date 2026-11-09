@@ -31,7 +31,7 @@ impl<'a> IntoIterator for &'a Deb822Item {
     type IntoIter = slice::Iter<'a, Deb822Entry>;
     fn into_iter(self) -> Self::IntoIter {
         let Deb822Item(inner) = self;
-        inner.into_iter()
+        inner.iter()
     }
 }
 
@@ -63,7 +63,7 @@ struct Deb822DocumentStream<St: FusedStream<Item = String>> {
 fn parse_key_line(line: &str) -> Deb822Entry {
     let (mut key, mut same_line_value) =
         line.split_once(":")
-        .unwrap_or(("", &line)); // Key is empty if there was no colon delimiter.
+        .unwrap_or(("", line)); // Key is empty if there was no colon delimiter.
 
     // Use trimmed values (key, value) from the provided line.
     (key, same_line_value) = (key.trim(), same_line_value.trim());

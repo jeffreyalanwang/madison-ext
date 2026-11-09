@@ -1,5 +1,4 @@
 use futures::AsyncBufRead;
-use futures::AsyncRead;
 use futures::Stream;
 use futures::TryStream;
 use futures::{AsyncBufReadExt as _, TryStreamExt as _, io::BufReader};
@@ -36,32 +35,34 @@ impl<St: TryStream<Ok = String>> Stream for LinesAsBytes<St> {
 
         if *this.next_yield_newline {
             *this.next_yield_newline = false;
-            return Poll::Ready(Some(Ok(Cursor::new("\n".to_string()))));
+            Poll::Ready(Some(Ok(Cursor::new("\n".to_string()))))
         } else {
             *this.next_yield_newline = true;
-            return this.inner.try_poll_next(cx).map_ok(Cursor::new);
+            this.inner.try_poll_next(cx).map_ok(Cursor::new)
         }
 
     }
 }
 
 pub trait LinesStreamExt {
-    fn lines_reader(self) -> impl AsyncRead + AsyncBufRead;
+    fn lines_reader(self) -> impl AsyncBufRead;
 }
 
 impl<T: TryStream<Ok = String, Error = io::Error>> LinesStreamExt for T {
-    fn lines_reader(self) -> impl AsyncRead + AsyncBufRead {
+    fn lines_reader(self) -> impl AsyncBufRead {
         StreamReader::new(
             LinesAsBytes::new(self)
         ).compat()
     }
 }
 
+type BufReadWrapper<St, E> = BufReader<IntoAsyncRead<MapErr<St, fn(E) -> io::Error>>>;
+
 pub trait BytesTryStreamExt<St, E>
 where
     St: TryStream<Ok = Bytes, Error = E>,
 {
-    fn into_boxed_buf_read(self) -> BufReader<IntoAsyncRead<MapErr<St, fn(E) -> io::Error>>>;
+    fn into_boxed_buf_read(self) -> BufReadWrapper<St, E>;
     fn lines(self) -> impl Stream<Item = Result<String, E>>;
 }
 
@@ -70,7 +71,7 @@ where
     St: TryStream<Ok = Bytes, Error = E>,
     E: core::error::Error + Send + Sync + 'static,
 {
-    fn into_boxed_buf_read(self) -> BufReader<IntoAsyncRead<MapErr<St, fn(E) -> io::Error>>> {
+    fn into_boxed_buf_read(self) -> BufReadWrapper<St, E> {
         let f: fn(E) -> io::Error = io::Error::other;
         let async_read = self
             .map_err(f)

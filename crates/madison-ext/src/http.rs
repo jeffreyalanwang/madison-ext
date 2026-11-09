@@ -5,7 +5,7 @@ use reqwest::Client;
 use std::sync::LazyLock;
 use tokio_util::bytes::Bytes;
 
-static HTTP_CLIENT: LazyLock<Client> = LazyLock::new(|| Client::default());
+static HTTP_CLIENT: LazyLock<Client> = LazyLock::new(Client::default);
 
 pub trait ReqwestByteStream: Stream<Item = reqwest::Result<Bytes>> {}
 impl<T> ReqwestByteStream for T where T: Stream<Item = reqwest::Result<Bytes>> {}

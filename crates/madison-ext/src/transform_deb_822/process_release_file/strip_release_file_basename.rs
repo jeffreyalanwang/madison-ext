@@ -4,7 +4,7 @@ use reqwest::Url;
 /// Must return a value with a trailing slash
 /// (to indicate that it is a directory).
 pub fn strip_release_file_basename(url: &mut Url) {
-    if let Some(basename) = url.path_segments().unwrap().last()
+    if let Some(basename) = url.path_segments().unwrap().next_back()
         && ORDERED_RELEASE_FILE_BASENAMES.contains(&basename)
     {
         url.path_segments_mut().unwrap().pop();
