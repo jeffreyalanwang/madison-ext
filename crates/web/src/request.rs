@@ -2,20 +2,23 @@ use axum::extract::FromRequestParts;
 use axum::http::Uri;
 use axum::http::request::Parts;
 use std::collections::HashMap;
+use percent_encoding::percent_decode_str;
 
 pub struct QueryArgs(pub madison_ext::Args);
 pub struct SuggestArgs(pub madison_ext::Args, pub madison_ext::SuggestibleField);
 
 /// Collects repeatable values.
-struct Query<'a>(HashMap<&'a str, Vec<&'a str>>);
+struct Query<'a>(HashMap<&'a str, Vec<String>>);
 
 impl<'source> From<&'source Uri> for Query<'source> {
     fn from(value: &'source Uri) -> Self {
-        let mut map = HashMap::<&'source str, Vec<&'source str>>::new();
+        let mut map = HashMap::<&'source str, Vec<_>>::new();
 
         for param_entry_str in value.query().unwrap_or_default().split('&') {
             let (key, val_str) = param_entry_str.split_once('=').unwrap_or((param_entry_str, ""));
-            map.entry(key).or_default().extend(val_str.split(','));
+            map.entry(key).or_default().extend(
+                val_str.split(',').map(|s| percent_decode_str(s).decode_utf8_lossy().to_string())
+            );
         }
 
         Self(map)
@@ -23,16 +26,16 @@ impl<'source> From<&'source Uri> for Query<'source> {
 }
 
 impl Query<'_> {
-    pub fn take(&mut self, key: &str) -> impl Iterator<Item=&str> {
+    pub fn take(&mut self, key: &str) -> impl Iterator<Item=String> {
         self.0.remove(key).into_iter().flatten()
     }
 
     pub fn take_string(&mut self, key: &str) -> Option<String> {
-        self.take(key).last().map(ToOwned::to_owned)
+        self.take(key).last()
     }
 
     pub fn take_strings(&mut self, key: &str) -> Vec<String> {
-        self.take(key).map(ToOwned::to_owned).collect()
+        self.take(key).collect()
     }
 
     pub fn take_bool(&mut self, key: &str) -> bool {
@@ -67,7 +70,7 @@ fn extract_suggest(query: &mut Query) -> Option<madison_ext::SuggestibleField> {
     use madison_ext::package_filter::SuggestibleField::*;
 
     let partial_input = query.take_string("partial_input").unwrap_or_default();
-    let field = match query.take("suggest_field").last()? {
+    let field = match query.take("suggest_field").last()?.as_str() {
         "url" => Url(partial_input),
         "s" => Sca(Suite(partial_input)),
         "c" => Sca(Component(partial_input)),
@@ -79,18 +82,18 @@ fn extract_suggest(query: &mut Query) -> Option<madison_ext::SuggestibleField> {
     Some(field)
 }
 
-impl FromRequestParts<()> for QueryArgs {
+impl<T: Sync> FromRequestParts<T> for QueryArgs {
     type Rejection = ();
-    async fn from_request_parts(parts: &mut Parts, _: &()) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(parts: &mut Parts, _: &T) -> Result<Self, Self::Rejection> {
         let mut query = (&parts.uri).into();
         let args = extract_args(&mut query).ok_or(())?;
         Ok(Self(args))
     }
 }
 
-impl FromRequestParts<()> for SuggestArgs {
+impl<T: Sync> FromRequestParts<T> for SuggestArgs {
     type Rejection = ();
-    async fn from_request_parts(parts: &mut Parts, _: &()) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(parts: &mut Parts, _: &T) -> Result<Self, Self::Rejection> {
         let mut query = (&parts.uri).into();
         let args = extract_args(&mut query).ok_or(())?;
         let suggest = extract_suggest(&mut query).ok_or(())?;

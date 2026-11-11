@@ -11,8 +11,7 @@ use std::{io, mem};
 use tokio::io::copy_buf;
 use tokio::task::spawn_blocking;
 use tokio_util::compat::FuturesAsyncReadCompatExt as _;
-
-use crate::cache::path_rules::hash_to_path;
+use crate::cache::env;
 use crate::http;
 use crate::transform_deb_822::process_package_index::process_package_index;
 use crate::transform_deb_822::process_release_file::ReleaseFileRef;
@@ -126,10 +125,10 @@ async fn open_or_init_exclusive(path: impl AsRef<Path>, init: impl AsyncFnOnce(&
 pub type OpenedPackageIndex = (ReleaseFileRef, tokio::fs::File);
 
 /// Filters out any requested files if they have not been cached locally.
-pub async fn open_available_package_index_caches(package_indexes: impl IntoIterator<Item = ReleaseFileRef>) -> io::Result<Vec<OpenedPackageIndex>> {
+pub(super) async fn open_available_package_index_caches(env: &impl env::PackageIndexTrait, package_indexes: impl IntoIterator<Item = ReleaseFileRef>) -> io::Result<Vec<OpenedPackageIndex>> {
     let results = try_join_all(
         package_indexes.into_iter().map(async |file_ref| {
-            let path = hash_to_path(&file_ref.hash);
+            let path = env.hash_to_path(&file_ref.hash);
             match open_with_read_lock(&path).await {
                 Ok(Some(file)) => Ok(Some( (file_ref, file) )),
                 Ok(None) => Ok(None),
@@ -147,10 +146,10 @@ pub async fn open_available_package_index_caches(package_indexes: impl IntoItera
 /// metadata if needed.
 /// 
 /// Return opened FDs (allowing concurrent delete on Unix-like systems)
-pub async fn open_or_fetch_package_index_caches(package_indexes: impl IntoIterator<Item = ReleaseFileRef>) -> anyhow::Result<Vec<OpenedPackageIndex>> {
+pub(super) async fn open_or_fetch_package_index_caches(env: &impl env::PackageIndexListTrait, package_indexes: impl IntoIterator<Item = ReleaseFileRef>) -> anyhow::Result<Vec<OpenedPackageIndex>> {
     try_join_all(
         package_indexes.into_iter().map(async |file_ref| {
-            let path = hash_to_path(&file_ref.hash);
+            let path = env.hash_to_path(&file_ref.hash);
             open_or_init_exclusive(path, async |file| {
                 let fetch = http::package_index_file::fetch(file_ref.url.clone()).await?;
                 let mut processed = process_package_index(fetch).compat();

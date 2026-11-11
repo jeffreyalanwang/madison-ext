@@ -1,20 +1,27 @@
-use crate::request::*;
+use std::sync::Arc;
 use axum::http::StatusCode;
 use axum::{Json, Router};
+use axum::extract::State;
 use madison_ext::Deb822Item;
+use crate::request::*;
 
-pub fn app() -> Router {
+pub fn app(env: madison_ext::Env) -> Router {
     use axum::routing::get;
 
     Router::new()
     .route("/query", get(query))
     .route("/suggest", get(suggest))
+    .with_state(Arc::new(env))
     .layer(tower_http::compression::CompressionLayer::new())
     .layer(tower_http::catch_panic::CatchPanicLayer::new())
 }
 
-async fn query(QueryArgs(args): QueryArgs) -> Result<Json<Vec<Deb822Item>>, StatusCode> {
-    match madison_ext::run(args).await {
+#[axum::debug_handler]
+async fn query(
+    State(env): State<Arc<madison_ext::Env>>,
+    QueryArgs(args): QueryArgs
+) -> Result<Json<Vec<Deb822Item>>, StatusCode> {
+    match madison_ext::run(&env, args).await {
         Ok(r) => Ok(Json(r)),
         Err(error) => {
             println!("{:?}", error);
@@ -23,8 +30,12 @@ async fn query(QueryArgs(args): QueryArgs) -> Result<Json<Vec<Deb822Item>>, Stat
     }
 }
 
-async fn suggest(SuggestArgs(args, suggest): SuggestArgs) -> Result<Json<Vec<String>>, StatusCode> {
-    match madison_ext::suggest::<true>(args, suggest).await {
+#[axum::debug_handler]
+async fn suggest(
+    State(env): State<Arc<madison_ext::Env>>,
+    SuggestArgs(args, suggest): SuggestArgs
+) -> Result<Json<Vec<String>>, StatusCode> {
+    match madison_ext::suggest::<true>(&env, args, suggest).await {
         Ok(r) => Ok(Json(r)),
         Err(_) => Err(StatusCode::INTERNAL_SERVER_ERROR)
     }

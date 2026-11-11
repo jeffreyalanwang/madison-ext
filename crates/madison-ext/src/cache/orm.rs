@@ -1,26 +1,3 @@
-use crate::cache::path_rules::RELEASE_CACHE_DB;
-use sea_orm::{ConnectOptions, Database, DatabaseConnection, sqlx::sqlite::SqliteJournalMode};
-use tokio::sync::OnceCell;
-
-pub async fn get_db_connection() -> &'static DatabaseConnection {
-    static DB: OnceCell<DatabaseConnection> = OnceCell::const_new();
-
-    DB.get_or_init(async || {
-        let connection_url = format!(
-            "sqlite://{}?mode=rwc", 
-            RELEASE_CACHE_DB.to_str().unwrap(),
-        );
-
-        let mut opts = ConnectOptions::new(connection_url);
-
-        opts.map_sqlx_sqlite_opts(|sqlite_opts| sqlite_opts
-            .journal_mode(SqliteJournalMode::Memory) // just caching purposes
-        );
-
-        Database::connect(opts).await.unwrap()
-    }).await
-}
-
 pub mod repo_index {
     use crate::cache::MAX_CACHE_AGE;
     use sea_orm::entity::prelude::*;

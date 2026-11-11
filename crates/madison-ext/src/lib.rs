@@ -5,7 +5,6 @@ use futures::future::try_join_all;
 use futures::io::BufReader;
 use reqwest::IntoUrl;
 use std::io;
-use std::path::PathBuf;
 use std::pin::pin;
 use stream_util::chunk_stream::StreamExt as _;
 use stream_util::try_stream_handler::TryStreamExt as _;
@@ -21,30 +20,16 @@ mod transform_deb_822;
 mod http;
 mod cache;
 mod consts;
-mod macros;
 
 #[cfg(test)]
 pub mod test_fixtures;
 
 // Return types
 pub use parse_deb_822::Deb822Item;
-
-
 pub type Error = anyhow::Error;
 
-/// Env args that apply for the entire program execution.
-/// Must be applied with [Self::apply_env].
-#[derive(Debug, Clone)]
-pub struct GlobalArgs {
-    pub cache_dir: PathBuf,
-}
-
-impl GlobalArgs {
-    /// Must be run exactly once per program execution.
-    pub fn apply_env(self) {
-        cache::path_rules::init_dir_var(self.cache_dir);
-    }
-}
+// Arguments
+pub use cache::env::Env;
 
 #[derive(Debug, Clone, Default)]
 pub struct Args {
@@ -210,10 +195,10 @@ pub mod package_filter {
     #[cfg(feature = "suggest")]
     use super::AutocompleteFilter;
     use super::Filter;
-    use crate::any;
     use crate::transform_deb_822::parse_deb_822::Deb822Entry;
     use crate::transform_deb_822::parse_deb_822::Deb822Item;
     use crate::transform_deb_822::parse_deb_822::Deb822Value;
+    use macros::any;
 
     /// The filters that are applied within a single package index file.
     #[derive(Debug, Clone, Default)]
@@ -234,7 +219,7 @@ pub mod package_filter {
         /// field.
         fn matches(&self, (key, value): &Deb822Entry) -> bool {
             if
-            let Deb822Value::Str(value) = value
+                let Deb822Value::Str(value) = value
                 && any![
                     key == "Package",
                     self.source_and_binary && key == "Source",
@@ -341,12 +326,12 @@ where
     .await
 }
 
-pub async fn run(Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Item>> {
+pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Item>> {
     use crate::cache::get_updated_package_indexes;
 
     let url = parse_as_base_url(url)?;
 
-    let mut files = get_updated_package_indexes(url, |x| sca.matches(x)).await?;
+    let mut files = get_updated_package_indexes(env, url, |x| sca.matches(x)).await?;
     files.sort_by_key(|(package_index, _file)| sort_key(package_index));
 
     let filtered_packages = try_join_all(
@@ -361,18 +346,18 @@ pub async fn run(Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822
         .collect();
 
     Ok(filtered_packages)
-    
+
     // note that file descriptors are closed by drop before end of this scope
 }
 
 #[cfg(feature = "suggest")]
-pub async fn suggest<const WITH_FETCH: bool>(Args { url, sca, packages }: Args, partial_input: SuggestibleField) -> anyhow::Result<Vec<String>> {
+pub async fn suggest<const WITH_FETCH: bool>(env: &Env, Args { url, sca, packages }: Args, partial_input: SuggestibleField) -> anyhow::Result<Vec<String>> {
     use crate::cache::no_update;
     use SuggestibleField::*;
 
     match partial_input {
         Url(partial_input) => {
-            Ok(no_update::get_urls_starting_with(partial_input).await?)
+            Ok(no_update::get_urls_starting_with(env, partial_input).await?)
         }
         _ if url.is_empty() => {
             Ok(Vec::new())
@@ -381,7 +366,7 @@ pub async fn suggest<const WITH_FETCH: bool>(Args { url, sca, packages }: Args, 
         Sca(partial_input) => {
             let url = parse_as_base_url(url)?;
 
-            let mut file_refs = no_update::get_package_index_refs::<WITH_FETCH>(url).await?;
+            let mut file_refs = no_update::get_package_index_refs::<WITH_FETCH>(env, url).await?;
             file_refs.sort_by_key(sort_key);
 
             let filtered = file_refs.into_iter()
@@ -394,7 +379,7 @@ pub async fn suggest<const WITH_FETCH: bool>(Args { url, sca, packages }: Args, 
         Packages(partial_input) => {
             let url = parse_as_base_url(url)?;
 
-            let mut files = no_update::get_package_indexes::<WITH_FETCH>(url, |x| sca.matches(x)).await?;
+            let mut files = no_update::get_package_indexes::<WITH_FETCH>(env, url, |x| sca.matches(x)).await?;
             files.sort_by_key(|(package_index, _file)| sort_key(package_index));
 
             let package_names = try_join_all(
@@ -407,7 +392,7 @@ pub async fn suggest<const WITH_FETCH: bool>(Args { url, sca, packages }: Args, 
                 .into_iter()
                 .flatten()
                 .collect();
-            
+
             Ok(package_names)
         }
     }

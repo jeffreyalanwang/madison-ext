@@ -8,7 +8,7 @@ use futures::StreamExt as _;
 use futures::stream::FuturesUnordered;
 use reqwest::{Response, StatusCode, Url};
 use stream_util::async_files::BytesTryStreamExt as _;
-use stream_util::try_stream_handler::TryStreamExt;
+use stream_util::try_stream_handler::TryStreamExt as _;
 
 /// Result for use when querying a master Release file's cache file.
 pub enum ReleaseCacheResult<T, E = anyhow::Error> {

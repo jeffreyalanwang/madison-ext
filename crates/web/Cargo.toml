@@ -5,10 +5,14 @@ edition = "2024"
 
 [dependencies]
 madison-ext = { path = "../madison-ext", features = ["suggest", "serde"] }
-axum = { version = "0.8.9", features = ["tokio"] }
+axum = { version = "0.8.9", features = ["tokio", "macros"] }
 clap = { version = "4.6.7", features = ["derive", "env"] }
 tokio = "1.54.1"
 tower-http = { version = "0.7.1", features = ["catch-panic", "compression-gzip"] }
+anyhow = "1.0.104"
+percent-encoding = "2.3.2"
 
 [dev-dependencies]
-reqwest = "0.13.5"
+tokio-util = { version = "0.7.20", features = ["rt"] }
+reqwest = { version = "0.13.5", features = ["query", "json"] }
+madison-ext = { path = "../madison-ext", features = ["test-util"] }

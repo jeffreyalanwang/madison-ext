@@ -1,0 +1,130 @@
+use anyhow::Context;
+use futures::TryStreamExt;
+use sea_orm::{DatabaseConnection, DatabaseTransaction, DbErr, TransactionTrait};
+use std::future;
+use std::io;
+use std::path::{Path, PathBuf};
+use tokio_stream::StreamExt;
+use tokio_stream::wrappers::ReadDirStream;
+
+pub struct Env {
+    release_cache_db: DatabaseConnection,
+    package_index_cache_dir: PathBuf,
+}
+
+impl AsRef<Env> for Env {
+    fn as_ref(&self) -> &Env {
+        &self
+    }
+}
+
+impl Env {
+    /// Creates an instance and ensures all directories and files' existence.
+    pub async fn init(parent_dir: impl AsRef<Path>) -> anyhow::Result<Self> {
+        tokio::fs::create_dir_all(parent_dir.as_ref()).await.context("Couldn't create cache directory")?;
+        Ok(Self {
+            release_cache_db: connect_db(parent_dir.as_ref()).await?,
+            package_index_cache_dir: ensure_package_index_cache_dir(parent_dir.as_ref()).await?,
+        })
+    }
+
+    #[cfg(feature = "test-util")]
+    pub async fn test(test_id: &str) -> (Self, impl Drop + use<>) {
+        let dir = format!("/tmp/madison-ext-web-tests/{}/", test_id).into();
+        let this = Self::init(&dir).await.unwrap();
+
+        struct Guard(PathBuf);
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                match std::fs::remove_dir_all(&self.0) {
+                    Ok(_) => {}
+                    Err(err) => println!("Failed to remove dir: {err:?}"),
+                }
+            }
+        }
+
+        (this, Guard(dir))
+    }
+}
+
+async fn ensure_package_index_cache_dir(parent_dir: &Path) -> io::Result<PathBuf> {
+    let out = parent_dir.join("pool/");
+    tokio::fs::create_dir(&out).await?;
+    Ok(out)
+}
+
+async fn connect_db(parent_dir: &Path) -> Result<DatabaseConnection, DbErr> {
+    use sea_orm::{ConnectOptions, Database, sqlx::sqlite::SqliteJournalMode};
+
+    let connection_url = format!(
+        "sqlite://{}/release_cache.sqlite?mode=rwc",
+        parent_dir.to_string_lossy().trim_end_matches('/'),
+    );
+
+    let mut opts = ConnectOptions::new(connection_url);
+
+    opts.map_sqlx_sqlite_opts(|sqlite_opts| sqlite_opts
+        .journal_mode(SqliteJournalMode::Memory) // just caching purposes
+    );
+
+    let db = Database::connect(opts).await?;
+
+    // initialize schema
+    let crate_name = module_path!().split("::").next().unwrap();
+    db.get_schema_registry(crate_name).sync(&db).await?;
+
+    Ok(db)
+}
+
+pub trait DbTrait {
+    fn db(&self) -> DatabaseConnection;
+    async fn txn(&self) -> Result<DatabaseTransaction, DbErr> {
+        self.db().begin().await
+    }
+}
+
+impl<T> DbTrait for T
+where
+    T: AsRef<Env>,
+{
+    fn db(&self) -> DatabaseConnection {
+        self.as_ref().release_cache_db.clone()
+    }
+}
+
+pub trait PackageIndexTrait {
+    /// The filepath at which to cache a package index (Packages, Sources).
+    fn hash_to_path(&self, hash: &str) -> PathBuf;
+}
+
+impl<T> PackageIndexTrait for T
+where
+    T: AsRef<Env>,
+{
+    fn hash_to_path(&self, hash: &str) -> PathBuf {
+        self.as_ref().package_index_cache_dir.join(hash)
+    }
+}
+
+pub trait PackageIndexListTrait: PackageIndexTrait {
+    /// Hash of all package indexes available in cache.
+    async fn all_cached_hashes(&self) -> io::Result<Vec<String>>;
+}
+
+impl<T> PackageIndexListTrait for T
+where
+    T: AsRef<Env>,
+{
+    async fn all_cached_hashes(&self) -> io::Result<Vec<String>> {
+        let read_dir = tokio::fs::read_dir(&self.as_ref().package_index_cache_dir).await?;
+        let stream = ReadDirStream::new(read_dir);
+
+        stream
+        .and_then(|dir_entry| future::ready(
+            dir_entry.file_name().into_string()
+            .map_err(|file_name| io::Error::other(format!("Could not convert into string: {}", file_name.to_string_lossy())))
+        ))
+        .collect()
+        .await
+    }
+}

@@ -7,9 +7,11 @@ edition = "2024"
 bin-deps = ["dep:clap"]
 suggest = []
 serde = ["dep:serde"]
+test-util = []
 
 [dependencies]
 stream-util = { path = "../stream-util" }
+macros = { path = "../macros" }
 futures = "0.3.34"
 pin-project = "1.1.13"
 reqwest = { version = "0.13.5", features = ["stream"] }
@@ -17,7 +19,7 @@ stream-find = "0.3.0"
 tokio = { version = "1.54.0", features = ["macros", "rt-multi-thread"] }
 tokio-util = { version = "0.7.20", features = ["compat"] }
 url = { version = "2.5.8", features = ["serde"] }
-sea-orm = { version = "2.0.4", features = ["sqlx-sqlite", "runtime-tokio"] }
+sea-orm = { version = "2.0.4", features = ["sqlx-sqlite", "runtime-tokio", "entity-registry", "schema-sync"] }
 tokio-stream = "0.1.19"
 async-compression = { version = "0.4.51", features = ["all-implementations", "bzip2", "gzip", "xz"] }
 nix = { version = "0.31.3", features = ["fs"] }

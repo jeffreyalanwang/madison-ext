@@ -27,15 +27,61 @@ pub struct Cli {
 }
 
 #[tokio::main]
-async fn main() -> std::io::Result<()> {
-    let cli_args = Cli::parse();
-    serve(cli_args).await
-}
+async fn main() -> anyhow::Result<()> {
+    let Cli { cache_dir, bind_addr } = Cli::parse();
 
-pub async fn serve(Cli { cache_dir, bind_addr }: Cli) -> std::io::Result<()> {
-    madison_ext::GlobalArgs { cache_dir }.apply_env();
+    let env = madison_ext::Env::init(cache_dir).await?;
 
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
     println!("Listening on {}", bind_addr);
-    axum::serve(listener, routes::app()).await
+
+    Ok(axum::serve(listener, routes::app(env)).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::SocketAddr;
+    use std::sync::LazyLock;
+    use tokio_util::task::AbortOnDropHandle;
+
+    /// Select a port, initialize a fresh cache directory,
+    /// and return a guard that, on drop, cleans up.
+    async fn set_up() -> (SocketAddr, impl Drop) {
+        // TCP listener
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        // Env + cache delete guard
+        let port_no = addr.port().to_string();
+        let (env, delete_guard) = madison_ext::Env::test(&*port_no).await;
+
+        // Start Axum server
+        let server_handle = tokio::spawn(axum::serve(listener, routes::app(env)).into_future());
+        let server_guard = AbortOnDropHandle::new(server_handle);
+
+        // Guard drops server, then cleans up FS
+        struct Guard<T, U>(#[allow(dead_code)] AbortOnDropHandle<T>, U);
+        impl<T, U> Drop for Guard<T, U> { fn drop(&mut self) {} }
+        let guards = Guard(server_guard, delete_guard);
+
+        (addr, guards)
+    }
+
+    static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::new());
+
+    #[tokio::test]
+    async fn test() {
+        let (addr, _guard) = set_up().await;
+
+        let response: Vec<String> = CLIENT
+            .get(format!("http://{}/query", addr))
+            .query(&[
+                ("url", "https://deb.debian.org/debian/dists/stable/main/source/"),
+            ])
+            .send().await.unwrap()
+            .json().await.unwrap();
+
+        println!("{response:#?}");
+    }
 }

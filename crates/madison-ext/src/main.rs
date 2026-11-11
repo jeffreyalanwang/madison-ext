@@ -1,13 +1,15 @@
+
 #[cfg(not(feature = "bin-deps"))]
 compile_error!("The binary target requires the 'bin-deps' feature to be built.");
 
 #[cfg(feature = "bin-deps")]
 #[tokio::main]
 async fn main() {
-    use clap::{arg, ValueHint, ArgAction};
+    use clap::{ArgAction, ValueHint, arg};
     use madison_ext::collection_coords::CollectionFilter;
-    use madison_ext::{run, GlobalArgs};
     use madison_ext::package_filter::PackageFilter;
+    use madison_ext::run;
+    use madison_ext::Env;
 
     let arg_matches = clap::Command::new("run")
         .about("Inspect a Debian package archive and display metadata for packages therein.")
@@ -42,9 +44,7 @@ async fn main() {
         )
         .get_matches();
 
-    GlobalArgs {
-        cache_dir: arg_matches.get_one("cache_dir").unwrap().into(),
-    }.apply_env();
+    let env = Env::init(arg_matches.get_one("cache_dir").unwrap()).await.unwrap();
 
     let args = madison_ext::Args {
         url: arg_matches.get_one("url")
@@ -71,7 +71,7 @@ async fn main() {
         },
     };
 
-    let results = run(args).await;
+    let results = run(&env, args).await;
 
     println!("{:#?}", results);
 }

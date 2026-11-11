@@ -18,10 +18,10 @@ use url::Url;
 async fn query_best_repo_index_for_repo_url(db: &impl ConnectionTrait, query_url: &Url) -> anyhow::Result<Option<repo_index::Model>> {
     let query_url: String = query_url.join(DIST_WITH_TRAILING_SLASH)?.into();
     repo_index::Model::find_by_statement(raw_sql!(Sqlite, r#"
-                SELECT * FROM "repo_index"
-                WHERE {query_url} LIKE "url" || %
-                ORDER BY length("url") DESC LIMIT 1
-            "#))
+        SELECT * FROM "repo_index"
+        WHERE {query_url} LIKE "url" || '%'
+        ORDER BY length("url") DESC LIMIT 1
+    "#))
     .one(db)
     .await
         .map_err(Into::into)
@@ -33,7 +33,7 @@ async fn query_best_package_index_refs_for_repo_url(db: &impl ConnectionTrait, q
         SELECT "url", "hash" FROM "package_index_ref"
         WHERE "repo_url" IN (
             SELECT "url" FROM "repo_index"
-            WHERE {query_url} LIKE "url" || %
+            WHERE {query_url} LIKE "url" || '%'
             ORDER BY length("url") DESC LIMIT 1
         )
     "#))
