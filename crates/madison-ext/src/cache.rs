@@ -2,7 +2,7 @@ use crate::{
     cache::open_package_index_caches::OpenedPackageIndex,
     cache::open_package_index_caches::open_or_fetch_package_index_caches,
     cache::prune::prune_package_indexes,
-    transform_deb_822::process_release_file::ReleaseFileRef
+    deb822_transform::release::ReleaseFileRef
 };
 use sea_orm::sea_query::value::prelude::chrono::TimeDelta;
 use url::Url;
@@ -22,13 +22,13 @@ const MAX_CACHE_AGE: TimeDelta = TimeDelta::minutes(1);
 /// For use with completions.
 pub mod no_update {
     use crate::cache::open_package_index_caches::{OpenedPackageIndex, open_available_package_index_caches, open_or_fetch_package_index_caches};
-    use crate::cache::orm::repo_index;
     use crate::cache::prune::prune_package_indexes;
     use crate::cache::{env, get_package_index_refs};
-    use crate::transform_deb_822::process_release_file::ReleaseFileRef;
+    use crate::deb822_transform::release::ReleaseFileRef;
     use sea_orm::sea_query::{Expr, Func};
     use sea_orm::{ColumnTrait as _, DbErr, EntityTrait as _, Order, QueryFilter as _, QueryOrder as _, TransactionTrait};
     use url::Url;
+    use crate::cache::orm::repository;
 
     /// Query URLs known in cache to point to repositories
     /// (even if their records are outdated).
@@ -40,12 +40,12 @@ pub mod no_update {
     ) -> Result<Vec<String>, DbErr> {
         let db = env.db();
 
-        let models = repo_index::Entity::find()
+        let models = repository::Entity::find()
             .filter(
-                repo_index::Column::Url.starts_with(url_input)
+                repository::Column::Url.starts_with(url_input)
             )
             .order_by(
-                Func::char_length(Expr::col(repo_index::Column::Url)), 
+                Func::char_length(Expr::col(repository::Column::Url)), 
                 Order::Asc,
             )
             .all(&db)

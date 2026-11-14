@@ -601,8 +601,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
+ "js-sys",
  "num-traits",
  "serde",
+ "wasm-bindgen",
  "windows-link",
 ]
 
@@ -1821,6 +1823,7 @@ dependencies = [
 name = "macros"
 version = "0.1.0"
 dependencies = [
+ "proc-macro2",
  "quote",
  "syn 3.0.9",
 ]
@@ -1832,19 +1835,22 @@ dependencies = [
  "anyhow",
  "async-compression",
  "atomic_pincell",
+ "chrono",
  "clap",
  "futures",
  "macros",
- "metadata-gen",
+ "madison-ext",
  "nix",
  "pin-project",
  "reqwest",
  "sea-orm",
  "serde",
- "serde-value",
+ "short-id",
  "stream-find",
  "stream-util",
  "test-case",
+ "test-fixtures",
+ "tl",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -2918,6 +2924,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
+name = "short-id"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "14489de60b6f22e7416bf20612787216f83b0e177f60c9e2f74cde204a9000c1"
+dependencies = [
+ "base64 0.22.1",
+ "rand 0.8.8",
+ "thiserror",
+]
+
+[[package]]
 name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3314,6 +3331,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "test-fixtures"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures",
+ "metadata-gen",
+ "serde-value",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "thiserror"
 version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3389,6 +3418,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
+name = "tl"
+version = "0.7.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b130bd8a58c163224b44e217b4239ca7b927d82bf6cc2fea1fc561d15056e3f7"
+
+[[package]]
 name = "tokio"
 version = "1.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3445,7 +3480,6 @@ dependencies = [
  "futures-core",
  "futures-io",
  "futures-sink",
- "futures-util",
  "libc",
  "pin-project-lite",
  "tokio",
@@ -3817,7 +3851,6 @@ dependencies = [
  "percent-encoding",
  "reqwest",
  "tokio",
- "tokio-util",
  "tower-http 0.7.1",
 ]
 

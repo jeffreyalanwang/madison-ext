@@ -1,188 +1,159 @@
-use self::ReleaseCacheResult::*;
-use crate::consts::{DIST_WITH_TRAILING_SLASH, ORDERED_RELEASE_FILE_BASENAMES};
-use crate::http::etag::select_etag;
-use crate::http::{HTTP_CLIENT, ReqwestByteStream};
-use crate::transform_deb_822::process_release_file::ReleaseFileRef;
-use crate::transform_deb_822::process_release_file::map_and_filter_package_index_refs;
+use chrono::Utc;
+use crate::deb822_transform;
+use crate::deb822_transform::release::ReleaseFileRef;
+use crate::http::{ReqwestByteStream, HTTP_CLIENT};
 use futures::StreamExt as _;
 use futures::stream::FuturesUnordered;
 use reqwest::{Response, StatusCode, Url};
 use stream_util::async_files::BytesTryStreamExt as _;
 use stream_util::try_stream_handler::TryStreamExt as _;
+use crate::consts::ORDERED_RELEASE_FILE_BASENAMES;
 
-/// Result for use when querying a master Release file's cache file.
-pub enum ReleaseCacheResult<T, E = anyhow::Error> {
-    Ok(T),
-    NotARepository,
-    Err(E)
-}
-
-impl<T, E> ReleaseCacheResult<T, E> {
-    pub fn map<R>(self, f: impl FnOnce(T) -> R) -> ReleaseCacheResult<R, E> {
-        use ReleaseCacheResult::*;
-        match self {
-            Ok(t) => Ok(f(t)),
-            NotARepository => NotARepository,
-            Err(e) => Err(e),
-        }
-    }
-}
-
-/// Return a list of [Url]s that might be the parent directory
-/// of the top-level `Release` file for the repository.
-/// (which can be structured or flat).
-/// 
-/// All return values are modified to have a trailing slash.
-/// 
-/// Returns vec of length 2-5:
-///     $url, $url/dist/, 
-///     [$parent_dir_url, $parent_dir_url/dist/], 
-///     $longest_parent_or_grandparent_dir_url/dist
-fn guess_dir_containing_release_file(url: Url) -> impl IntoIterator<Item = Url> {
-    let url_and_parent = 
-        if let Some(basename) = url.path_segments().unwrap().next_back()
-            && !basename.is_empty() 
-        {
-            let mut vec = vec![url.clone(), url];
-            vec[0].path_segments_mut().unwrap().push("");
-            vec[1].path_segments_mut().unwrap()
-                .pop()
-                .push("");
-            vec
-        } else {
-            vec![url] // definitely has a trailing slash
-        };
-
-    let trailer = {
-        // Select the shorter of the 2 urls. 
-        // The parent url, if we have one, is shorter than child.
-        let shortest_url = url_and_parent.last().unwrap(); 
-        let mut clone = shortest_url.clone();
-        clone.path_segments_mut().unwrap()
-            .pop_if_empty().pop() // make sure we return something shorter than our base
-            .pop_if_empty().push(""); // ensure trailing slash
-        debug_assert!(clone.path().ends_with('/'));
-        
-        let to_find = DIST_WITH_TRAILING_SLASH;
-        if let Some(found_idx) = clone.path().rfind(to_find) {
-            let inclusive_size = found_idx + to_find.len();
-            let slice = clone.path()[..inclusive_size].to_string();
-            clone.set_path(&slice);
-            Some(clone)
-        } else {
-            None
-        }
-    };
-
-    url_and_parent.into_iter()
-        .flat_map(|x| {
-            let y = x.join(DIST_WITH_TRAILING_SLASH).unwrap();
-            [x, y]
-        })
-        .chain(trailer)
+/// Process the body of a GET request for a `Release`/`InRelease` file.
+async fn process_fetch(url: Url, bytes_stream: impl ReqwestByteStream) -> reqwest::Result<Vec<ReleaseFileRef>> {
+    bytes_stream.lines().try_consume(|st|
+        deb822_transform::release::extract_package_index_refs(st, url)
+    ).await
 }
 
 /// Return a list of [Url]s (in preferred order)
 /// which might point to the `Release`/`InRelease` file
 /// inside the given parent directory.
-/// 
+///
 /// `parent_dir` must end in a trailing slash.
-fn guess_release_file_urls(url: Url) -> impl IntoIterator<Item = Url> {
-    let parent_dir_candidates = guess_dir_containing_release_file(url);
-
-    parent_dir_candidates.into_iter().flat_map(|parent_dir| {
-        debug_assert!(parent_dir.as_str().ends_with('/'));
-        ORDERED_RELEASE_FILE_BASENAMES.map(|basename| 
-            parent_dir.join(basename).unwrap()
-        )
-    })
+fn guess_release_file_urls(parent_dir: Url) -> impl IntoIterator<Item = Url> {
+    debug_assert!(parent_dir.as_str().ends_with('/'));
+    ORDERED_RELEASE_FILE_BASENAMES.map(|basename|
+        parent_dir.join(basename).unwrap()
+    )
 }
 
-pub struct ReleaseFetchData { 
-    pub url: Url, 
-    pub etag: Option<String>, 
-    pub package_index_files: Vec<ReleaseFileRef>,
+#[derive(Debug, Clone)]
+pub struct ReleaseFetchData {
+    pub url: Url,
+    pub package_index_refs: Vec<ReleaseFileRef>,
 }
 
-pub async fn process_fetch(url: Url, bytes_stream: impl ReqwestByteStream) -> ReleaseCacheResult<Vec<ReleaseFileRef>, reqwest::Error> {
-    match bytes_stream.lines().try_consume(|st|
-        map_and_filter_package_index_refs(st, url)
-    ).await {
-        Result::Err(error) => {
-            Err(error)
-        }
-        Result::Ok(vec) if vec.is_empty() => {
-            NotARepository
-        }
-        Result::Ok(vec) => {
-            Ok(vec)
-        }
-    }
-}
-
-/// Ignores the return value if an error with type `reqwest::Error` was 
-/// returned by the response byte stream while processing.
-async fn try_fetch_and_process_release_file(url: Url) -> ReleaseCacheResult<ReleaseFetchData, reqwest::Error> {
-    let http_result = HTTP_CLIENT.get(url.clone())
+/// Fetch at an exact url.
+async fn fetch_single(release_file: Url) -> reqwest::Result<ReleaseFetchData> {
+    let response = HTTP_CLIENT.get(release_file.clone())
         .send()
         .await
-        .and_then(Response::error_for_status);
+        .and_then(Response::error_for_status)?;
 
-    let response = match http_result {
-        
-        Result::Ok(response) => response,
+    let package_index_refs = process_fetch(release_file.clone(), response.bytes_stream()).await?;
 
-        Result::Err(error) 
-            if let Some(status) = error.status() 
-            && status == StatusCode::NOT_FOUND 
-        => {
-            return NotARepository
-        },
-
-        Result::Err(error) => {
-            return Err(error)
-        },
-
-    };
-
-    let etag = select_etag(response.headers()).map(ToOwned::to_owned);
-    let bytes_stream = response.bytes_stream();
-    
-    process_fetch(url.clone(), bytes_stream).await.map(|package_index_files|
+    Ok(
         ReleaseFetchData {
-            url,
-            etag, 
-            package_index_files,
+            url: release_file,
+            package_index_refs,
         }
     )
 }
 
-/// Try to find the base URL for the release file; if possible,
-/// fetch its release file and return the results.
-pub async fn try_find_and_fetch(url: Url) -> ReleaseCacheResult<ReleaseFetchData, reqwest::Error> {
-    let file_urls = guess_release_file_urls(url);
-    let results = file_urls.into_iter().map(try_fetch_and_process_release_file);
-    let mut stream: FuturesUnordered<_> = results.collect();
+/// Fetch the release file and return the results.
+///
+/// If the given directory does not contain a Release file,
+/// return any errors received. This may be empty if Release files
+/// were received but contained no useful data.
+///
+/// `parent_dir` must end in a trailing slash.
+pub async fn try_fetch_for(parent_dir: Url) -> Result<ReleaseFetchData, Vec<reqwest::Error>> {
+    let file_urls = guess_release_file_urls(parent_dir);
+    let mut stream: FuturesUnordered<_> = file_urls.into_iter().map(fetch_single).collect();
 
-    let mut any_were_empty = false;
-    let mut first_error = None;
+    let mut errors = Vec::new();
     while let Some(result) = stream.next().await {
         match result {
-            Ok { .. } => return result,
-            NotARepository => {
-                any_were_empty = true;
-            }
-            Err(err) => {
-                first_error.get_or_insert(err);
-            }
+            Err(err) => errors.push(err),
+            Ok(x) if x.package_index_refs.is_empty() => {}, // pass
+            Ok(x) => return Ok(x),
         }
     }
 
-    if any_were_empty {
-        NotARepository
-    } else if let Some(error) = first_error {
-        Err(error)
-    } else {
-        NotARepository
+    Err(errors)
+}
+
+pub enum CacheRefresh<T> {
+    NoUpdate,
+    Update(T),
+}
+
+impl<T> CacheRefresh<T> {
+    pub fn unwrap_or_else<F>(self, f: F) -> T
+    where
+        F: FnOnce() -> T,
+    {
+        use CacheRefresh::*;
+        match self {
+            NoUpdate => f(),
+            Update(x) => x,
+        }
+    }
+}
+
+pub async fn cache_refresh(
+    release_file: Url,
+    cache_time: &chrono::DateTime<Utc>
+) -> reqwest::Result<CacheRefresh<ReleaseFetchData>> {
+    use CacheRefresh::*;
+
+    let response = HTTP_CLIENT.get(release_file)
+        .header("If-Modified-Since", cache_time.to_rfc2822())
+        .send()
+        .await
+        .and_then(Response::error_for_status)?;
+
+    if response.status() == StatusCode::NOT_MODIFIED {
+        return Ok(NoUpdate);
+    }
+
+    let package_index_refs = process_fetch(
+        release_file.clone(),
+        response.bytes_stream()
+    ).await?;
+
+    Ok(Update(
+        ReleaseFetchData {
+            url: release_file,
+            package_index_refs,
+        }
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::assert_matches;
+
+    static DISTS_PARENT_URL: &str = "https://deb.debian.org/debian";
+
+    #[test]
+    fn test_guess_dir_containing_release_file() {
+        let result = guess_dir_containing_release_file(DISTS_PARENT_URL.parse().unwrap());
+
+        assert!(result.into_iter().any(|url| url.as_str() == "https://deb.debian.org/debian/dists/"));
+    }
+
+    #[test]
+    fn test_guess_release_file_urls() {
+        let result: Vec<_> = guess_release_file_urls(DISTS_PARENT_URL.parse().unwrap()).into_iter().collect();
+
+        assert!(result.iter().any(|url| url.as_str() == "https://deb.debian.org/debian/dists/Release"));
+        assert!(result.iter().any(|url| url.as_str() == "https://deb.debian.org/debian/dists/InRelease"));
+    }
+
+    #[tokio::test]
+    async fn test_try_fetch_and_process_release_file() {
+        let result = try_fetch_and_process_release_file("https://deb.debian.org/debian/dists/Release".parse().unwrap()).await;
+
+        assert_matches!(result, ReleaseCacheResult::Ok(_));
+    }
+
+    #[tokio::test]
+    async fn integration_test() {
+        let result = try_find_and_fetch(DISTS_PARENT_URL.parse().unwrap()).await;
+
+        assert_matches!(result, ReleaseCacheResult::Ok(_));
     }
 }

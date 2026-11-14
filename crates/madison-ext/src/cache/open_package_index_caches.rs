@@ -13,8 +13,8 @@ use tokio::task::spawn_blocking;
 use tokio_util::compat::FuturesAsyncReadCompatExt as _;
 use crate::cache::env;
 use crate::http;
-use crate::transform_deb_822::process_package_index::process_package_index;
-use crate::transform_deb_822::process_release_file::ReleaseFileRef;
+use crate::deb822_transform::package_index::process_package_index;
+use crate::deb822_transform::release::ReleaseFileRef;
 
 /// Try to open the provided path as a Tokio file with a read lock.
 /// 

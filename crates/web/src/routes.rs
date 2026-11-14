@@ -1,9 +1,9 @@
-use std::sync::Arc;
+use crate::request::*;
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Json, Router};
-use axum::extract::State;
 use madison_ext::Deb822Item;
-use crate::request::*;
+use std::sync::Arc;
 
 pub fn app(env: madison_ext::Env) -> Router {
     use axum::routing::get;

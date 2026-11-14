@@ -43,7 +43,7 @@ mod tests {
     use super::*;
     use std::net::SocketAddr;
     use std::sync::LazyLock;
-    use tokio_util::task::AbortOnDropHandle;
+    use tokio::task::JoinHandle;
 
     /// Select a port, initialize a fresh cache directory,
     /// and return a guard that, on drop, cleans up.
@@ -58,12 +58,16 @@ mod tests {
 
         // Start Axum server
         let server_handle = tokio::spawn(axum::serve(listener, routes::app(env)).into_future());
-        let server_guard = AbortOnDropHandle::new(server_handle);
 
         // Guard drops server, then cleans up FS
-        struct Guard<T, U>(#[allow(dead_code)] AbortOnDropHandle<T>, U);
-        impl<T, U> Drop for Guard<T, U> { fn drop(&mut self) {} }
-        let guards = Guard(server_guard, delete_guard);
+        struct Guard<T, U>(JoinHandle<T>, U);
+        impl<T, U> Drop for Guard<T, U> {
+            fn drop(&mut self) {
+                self.0.abort();
+                // [self.1] drops manually after this
+            }
+        }
+        let guards = Guard(server_handle, delete_guard);
 
         (addr, guards)
     }

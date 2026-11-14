@@ -24,6 +24,8 @@ fn decompress_by_basename<'read>(basename: &str, buf_read: impl AsyncBufRead + S
     }
 }
 
+/// Fetches the file and returns its stream (handling the decompression if necessary).
+/// Does not process; this is handled by the caller.
 pub async fn fetch(url: Url) -> anyhow::Result<impl AsyncRead + Send> {
     let basename = url.path_segments().unwrap()
         .rfind(|s| !s.is_empty())

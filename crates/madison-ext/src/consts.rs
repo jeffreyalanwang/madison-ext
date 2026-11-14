@@ -2,8 +2,8 @@
 
 pub const ETAG_KEY_HEADERS: [&str; 2] = ["etag", "last-modified"];
 
-pub const DIST: &str = "dist";
-pub const DIST_WITH_TRAILING_SLASH: &str = "dist/";
+pub const DISTS: &str = "dists";
+pub const DISTS_WITH_TRAILING_SLASH: &str = "dists/";
 
 pub const ORDERED_RELEASE_FILE_BASENAMES: [&str; 2] = ["Release", "InRelease"];
 

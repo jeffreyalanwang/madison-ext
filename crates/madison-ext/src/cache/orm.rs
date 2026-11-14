@@ -1,14 +1,34 @@
-pub mod repo_index {
-    use crate::cache::MAX_CACHE_AGE;
+use crate::cache::MAX_CACHE_AGE;
+use sea_orm::prelude::{ChronoUnixTimestamp, DateTimeUtc};
+use std::time::SystemTime;
+
+pub trait GetCacheTime {
+    fn get_cache_time(&self) -> ChronoUnixTimestamp;
+    fn is_too_old(&self) -> bool {
+        DateTimeUtc::from(SystemTime::now()) - self.get_cache_time().to_utc() > MAX_CACHE_AGE
+    }
+}
+
+pub trait SetCacheTime {
+    fn set_cache_time(self, cache_time: ChronoUnixTimestamp) -> Self;
+    fn update_last_modified_time(self) -> Self
+    where
+        Self: Sized,
+    {
+        self.set_cache_time(DateTimeUtc::from(SystemTime::now()).into())
+    }
+}
+
+pub mod repository {
+    use crate::cache::orm::{GetCacheTime, SetCacheTime};
     use sea_orm::entity::prelude::*;
-    use sea_orm::{DeriveEntityModel, value::ChronoUnixTimestamp};
-    use std::time::SystemTime;
+    use sea_orm::{value::ChronoUnixTimestamp, DeriveEntityModel, IntoActiveModel, Set};
+    use crate::http::repository::Repository;
 
     #[sea_orm::model]
     #[derive(Clone, Debug, DeriveEntityModel)]
-    #[sea_orm(table_name = "repo_index")]
+    #[sea_orm(table_name = "repository")]
     pub struct Model {
-    
         /// Stores the url of the repository containing the Release file.
         #[sea_orm(primary_key)]
         pub url: String,
@@ -16,12 +36,68 @@ pub mod repo_index {
         /// The last time this record in local cache was synced.
         pub last_modified: ChronoUnixTimestamp,
 
-        /// Stores an ETag value (via the etag header if available; 
-        /// otherwise, the server's last-modified header; otherwise,
-        /// Option::None.)
-        pub etag: Option<String>,
+        // Relations
+        #[sea_orm(has_many)]
+        pub releases: HasMany<super::release::Entity>,
+    }
+
+    impl ActiveModelBehavior for ActiveModel {}
+
+    impl GetCacheTime for Model {
+        fn get_cache_time(&self) -> ChronoUnixTimestamp {
+            self.last_modified
+        }
+    }
+
+    impl SetCacheTime for ActiveModel {
+        fn set_cache_time(mut self, cache_time: ChronoUnixTimestamp) -> Self {
+            self.last_modified = Set(cache_time);
+            self
+        }
+    }
+
+    impl SetCacheTime for ActiveModelEx {
+        fn set_cache_time(self, cache_time: ChronoUnixTimestamp) -> Self {
+            self.set_last_modified(cache_time)
+        }
+    }
+
+    impl IntoActiveModel<ActiveModel> for Repository {
+        fn into_active_model(self) -> ActiveModel {
+            todo!()
+        }
+    }
+}
+
+/// Stores the top-level Release files.
+/// This means those in a suite directory, for a structured repository.
+/// In a flat repository, it is located in the repository directory.
+pub mod release {
+    use crate::cache::orm::{GetCacheTime, SetCacheTime};
+    use sea_orm::compound::HasMany;
+    use sea_orm::entity::prelude::*;
+    use macros::partial_model_trait_impl;
+    use crate::http::release_file::ReleaseFetchData;
+
+    #[sea_orm::model]
+    #[derive(Clone, Debug, DeriveEntityModel)]
+    #[sea_orm(table_name = "release")]
+    pub struct Model {
+        /// Stores the url of the Release file.
+        #[sea_orm(primary_key)]
+        pub url: String,
+
+        pub repository_url: String,
 
         // Relations
+        #[sea_orm(
+            belongs_to,
+            from = "repository_url",
+            to = "url",
+            on_update = "Cascade",
+            on_delete = "Cascade"
+        )]
+        pub repository: BelongsTo<super::repository::Entity>,
 
         #[sea_orm(has_many)]
         pub package_indexes: HasMany<super::package_index_ref::Entity>,
@@ -29,93 +105,50 @@ pub mod repo_index {
 
     impl ActiveModelBehavior for ActiveModel {}
 
-    impl Model {
-        pub fn is_too_old(&self) -> bool {
-            DateTimeUtc::from(SystemTime::now()) - self.last_modified.to_utc() > MAX_CACHE_AGE
+    partial_model_trait_impl! {
+        ReleaseFetchData {
+            url => String,
         }
     }
-    impl ActiveModelEx {
-        pub fn update_last_modified_time(self) -> Self {
-            self.set_last_modified(DateTimeUtc::from(SystemTime::now()))
-        }
-    }
-
 }
 
 pub mod package_index_ref {
-    use crate::transform_deb_822::process_release_file::ReleaseFileRef;
+    use std::default;
+    use crate::deb822_transform::release::ReleaseFileRef;
     use sea_orm::entity::prelude::*;
-    use sea_orm::{DeriveEntityModel, FromQueryResult, IntoActiveModel, PartialModelTrait, QuerySelect};
+    use sea_orm::{ColumnAsExpr, DeriveEntityModel, FromQueryResult, IntoActiveModel, IntoActiveValue, PartialModelTrait, QuerySelect};
     use std::sync::Arc;
+    use macros::partial_model_trait_impl;
 
     #[sea_orm::model]
     #[derive(Clone, Debug, DeriveEntityModel)]
     #[sea_orm(table_name = "package_index_ref")]
     pub struct Model {
-
         #[sea_orm(primary_key)]
-        pub repo_url: String,
-    
+        pub release_url: String,
+
         pub url: String,
-    
+
         #[sea_orm(primary_key, indexed)] // also needs its own index
         pub hash: String,
 
         // Relations
-    
         #[sea_orm(
-            belongs_to, 
-            from = "repo_url", 
-            to = "url", 
+            belongs_to,
+            from = "release_url",
+            to = "url",
             on_update = "Cascade",
-            on_delete = "Cascade",
+            on_delete = "Cascade"
         )]
-        pub repo: BelongsTo<super::repo_index::Entity>,
+        pub release: BelongsTo<super::release::Entity>,
     }
 
     impl ActiveModelBehavior for ActiveModel {}
 
-    #[derive(Debug, DerivePartialModel)]
-    #[sea_orm(entity = "Entity", into_active_model)]
-    struct _ReleaseFileRef { hash: String, url: String }
-    impl From<ReleaseFileRef> for _ReleaseFileRef {
-        fn from(ReleaseFileRef { hash, url }: ReleaseFileRef) -> Self {
-            Self { hash, url: url.into() }
+    partial_model_trait_impl! {
+        ReleaseFileRef {
+            hash,
+            url => String,
         }
     }
-    impl TryFrom<_ReleaseFileRef> for ReleaseFileRef {
-        type Error = DbErr;
-        fn try_from(_ReleaseFileRef { hash, url }: _ReleaseFileRef) -> Result<Self, Self::Error> {
-            let url = url
-                .parse()
-                .map_err(|error| DbErr::TryIntoErr {
-                    from: "String",
-                    into: "Url", 
-                    source: Arc::new(error),
-                })?;
-            Ok(Self { hash, url })
-        }
-    }
-
-    impl FromQueryResult for ReleaseFileRef {
-        fn from_query_result(res: &QueryResult, pre: &str) -> Result<Self, DbErr> {
-            _ReleaseFileRef::from_query_result(res, pre).and_then(TryInto::try_into)
-        }
-    }
-    impl PartialModelTrait for ReleaseFileRef {
-        fn select_cols_nested<S: QuerySelect>(
-            select: S,
-            prefix: Option<&str>,
-            alias: Option<&'static str>,
-        ) -> S {
-            _ReleaseFileRef::select_cols_nested(select, prefix, alias)
-        }
-    } 
-    impl IntoActiveModel<ActiveModel> for ReleaseFileRef {
-        fn into_active_model(self) -> ActiveModel {
-            let serialized: _ReleaseFileRef = self.into();
-            serialized.into_active_model()
-        }
-    }
-
 }

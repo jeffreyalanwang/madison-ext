@@ -13,6 +13,5 @@ anyhow = "1.0.104"
 percent-encoding = "2.3.2"
 
 [dev-dependencies]
-tokio-util = { version = "0.7.20", features = ["rt"] }
 reqwest = { version = "0.13.5", features = ["query", "json"] }
 madison-ext = { path = "../madison-ext", features = ["test-util"] }

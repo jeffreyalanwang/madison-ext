@@ -1,11 +1,15 @@
-use crate::cache::orm::package_index_ref;
-use crate::cache::orm::repo_index;
-use crate::consts::DIST_WITH_TRAILING_SLASH;
+//! Get package index file refs for a given fuzzy URL.
+//!
+//! By taking a [ConnectionTrait], we allow a caller to
+//! pass a transaction, so that mutations (which upgrade
+//! to a write connection) are not concurrent with file
+//! open operations.
+
+use crate::cache::orm::{package_index_ref, repository, SetCacheTime as _, GetCacheTime as _};
+use crate::consts::DISTS_WITH_TRAILING_SLASH;
 use crate::http;
-use crate::http::etag::CacheUpdate::*;
-use crate::http::etag::update_on_etag;
-use crate::http::release_file::{ReleaseCacheResult, ReleaseFetchData};
-use crate::transform_deb_822::process_release_file::ReleaseFileRef;
+use crate::http::release_file::ReleaseFetchData;
+use crate::deb822_transform::release::ReleaseFileRef;
 use sea_orm::ConnectionTrait;
 use sea_orm::DbErr;
 use sea_orm::FromQueryResult as _;
@@ -15,10 +19,10 @@ use sea_orm::TransactionTrait;
 use sea_orm::raw_sql;
 use url::Url;
 
-async fn query_best_repo_index_for_repo_url(db: &impl ConnectionTrait, query_url: &Url) -> anyhow::Result<Option<repo_index::Model>> {
-    let query_url: String = query_url.join(DIST_WITH_TRAILING_SLASH)?.into();
-    repo_index::Model::find_by_statement(raw_sql!(Sqlite, r#"
-        SELECT * FROM "repo_index"
+async fn query_best_repo_index_for_repo_url(db: &impl ConnectionTrait, query_url: &Url) -> anyhow::Result<Option<repository::Model>> {
+    let query_url: String = query_url.join(DISTS_WITH_TRAILING_SLASH)?.into();
+    repository::Model::find_by_statement(raw_sql!(Sqlite, r#"
+        SELECT * FROM "repository"
         WHERE {query_url} LIKE "url" || '%'
         ORDER BY length("url") DESC LIMIT 1
     "#))
@@ -28,7 +32,7 @@ async fn query_best_repo_index_for_repo_url(db: &impl ConnectionTrait, query_url
 }
 
 async fn query_best_package_index_refs_for_repo_url(db: &impl ConnectionTrait, query_url: &Url) -> Result<Vec<ReleaseFileRef>, DbErr> {
-    let query_url: String = query_url.join(DIST_WITH_TRAILING_SLASH).unwrap().into();
+    let query_url: String = query_url.join(DISTS_WITH_TRAILING_SLASH).unwrap().into();
     ReleaseFileRef::find_by_statement(raw_sql!(Sqlite, r#"
         SELECT "url", "hash" FROM "package_index_ref"
         WHERE "repo_url" IN (
@@ -41,11 +45,10 @@ async fn query_best_package_index_refs_for_repo_url(db: &impl ConnectionTrait, q
     .await
 }
 
-fn construct_db_update(url: impl Into<String>, etag: Option<String>, package_index_files: Vec<ReleaseFileRef>) -> repo_index::ActiveModelEx {
-    let mut b = repo_index::ActiveModel::builder()
+fn construct_db_update(url: impl Into<String>, package_index_files: Vec<ReleaseFileRef>) -> repository::ActiveModelEx {
+    let mut b = repository::ActiveModel::builder()
         .set_url(url)
-        .update_last_modified_time()
-        .set_etag(etag);
+        .update_last_modified_time();
     b.package_indexes.replace_all({
         package_index_files.into_iter()
         .map(|x| x.into_active_model())
@@ -58,18 +61,15 @@ fn construct_db_update(url: impl Into<String>, etag: Option<String>, package_ind
 /// 
 /// Returns None if an update was made.
 /// Returns empty vector if fetch attempt also found no repository data.
-async fn update_from_scratch(db: &(impl ConnectionTrait + TransactionTrait), query_url: &Url) -> anyhow::Result<Option<Vec<ReleaseFileRef>>> {
-    match http::release_file::try_find_and_fetch(query_url.clone()).await {
-        ReleaseCacheResult::Ok(ReleaseFetchData  { url, etag, package_index_files }) => {
-            construct_db_update(url, etag, package_index_files).save(db).await?;
+async fn update_from_scratch(db: &(impl ConnectionTrait + TransactionTrait), query_url: &Url) -> Result<Option<Vec<ReleaseFileRef>>, DbErr> {
+    match http::repository::try_fetch(query_url.to_owned()).await {
+        Some(repository) => {
+            construct_db_update(url, package_index_files).save(db).await?;
             Ok(None)
-        },
-        ReleaseCacheResult::NotARepository => {
+        }
+        None => {
             Ok(Some(Vec::new()))
-        },
-        ReleaseCacheResult::Err(error) => {
-            Err(error.into())
-        },
+        }
     }
 }
 

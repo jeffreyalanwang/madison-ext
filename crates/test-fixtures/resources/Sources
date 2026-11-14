@@ -1,4 +1,5 @@
 +++
+source_url = "https://deb.debian.org/debian/dists/stable/main/source/Sources"
 package_names = ["0ad-data", "0install-solver"]
 maintainer_example = "Debian Games Team <pkg-games-devel@lists.alioth.debian.org>"
 +++

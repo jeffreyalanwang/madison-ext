@@ -6,20 +6,16 @@ use std::io::{BufRead, Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::{collections::HashMap, fs::File};
 
-/// Read a file and/or header data from `/tests/fixtures`.
+/// Read a file and/or header data from `/tests/resources`.
 pub fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, impl Read), Box<dyn std::error::Error>> {
     let file_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
+        .join("resources")
         .join(filename);
     let mut file = File::open(file_path)?;
 
     // Read the entire file as a single string, temporarily, so that we can call
     // extract_typed and detect_front_matter
-    let mut content = String::with_capacity(
-        file.metadata()
-        .map(|m| usize::try_from(m.len()).unwrap_or(usize::MAX))
-        .unwrap_or(0)
-    );
+    let mut content = String::new();
     file.read_to_string(&mut content)?;
 
     let metadata = match extract_typed(&content) {
@@ -45,7 +41,7 @@ pub fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, impl Rea
     Ok((metadata, file))
 }
 
-/// Loads a fixture file from `tests/fixtures` and optionally extracts typed
+/// Loads a fixture file from `tests/resources` and optionally extracts typed
 /// values from its front-matter metadata.
 ///
 /// This is intended for tests that need a file plus a few metadata fields from
@@ -71,9 +67,10 @@ pub fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, impl Rea
 /// let _ = source_url;
 /// ```
 ///
-/// The file path is resolved relative to the repository's `tests/fixtures`
+/// The file path is resolved relative to the [test_fixtures] crate's file resources
 /// directory, and the optional conversion function is applied to the raw file
 /// reader before it is bound.
+#[macro_export]
 macro_rules! unpack_data_file {
     (
         $file_var:ident $(: $file_var_type:ty)?, $filename:expr $(, $file_convert_fn:expr)?
@@ -82,7 +79,7 @@ macro_rules! unpack_data_file {
     ) => {
         #[allow(unused)]
         let (mut metadata, file) = 
-            $crate::test_fixtures::data_file($filename).unwrap();
+            $crate::data_file::data_file($filename).unwrap();
         
         let $file_var $(: $file_var_type)? = $( ($file_convert_fn) )?(file);
 
@@ -95,7 +92,6 @@ macro_rules! unpack_data_file {
         )*
     };
 }
-pub(crate) use unpack_data_file;
 
 pub fn file_to_async_read(file: impl Read) -> impl AsyncRead {
     AllowStdIo::new(file)

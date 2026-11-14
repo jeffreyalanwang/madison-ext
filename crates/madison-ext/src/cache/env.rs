@@ -27,23 +27,32 @@ impl Env {
             package_index_cache_dir: ensure_package_index_cache_dir(parent_dir.as_ref()).await?,
         })
     }
+}
 
-    #[cfg(feature = "test-util")]
-    pub async fn test(test_id: &str) -> (Self, impl Drop + use<>) {
-        let dir = format!("/tmp/madison-ext-web-tests/{}/", test_id).into();
-        let this = Self::init(&dir).await.unwrap();
+#[cfg(feature = "test-util")]
+pub mod test_util {
+    use crate::Env;
+    use std::path::PathBuf;
 
-        struct Guard(PathBuf);
-        impl Drop for Guard {
-            fn drop(&mut self) {
-                match std::fs::remove_dir_all(&self.0) {
-                    Ok(_) => {}
-                    Err(err) => println!("Failed to remove dir: {err:?}"),
-                }
+    impl Env {
+        pub async fn test(test_id: &str) -> (Self, CacheGuard) {
+            let dir = format!("/tmp/madison-ext-web-tests/{}/", test_id).into();
+            let _ = tokio::fs::remove_dir_all(&dir); // if no dir existed, still OK
+
+            let this = Self::init(&dir).await.unwrap();
+
+            (this, CacheGuard(dir))
+        }
+    }
+
+    pub struct CacheGuard(PathBuf);
+    impl Drop for CacheGuard {
+        fn drop(&mut self) {
+            match std::fs::remove_dir_all(&self.0) {
+                Ok(_) => {}
+                Err(err) => eprintln!("Failed to remove dir: {err:?}"),
             }
         }
-
-        (this, Guard(dir))
     }
 }
 
