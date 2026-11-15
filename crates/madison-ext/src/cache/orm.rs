@@ -1,11 +1,16 @@
+use std::ops::Deref;
 use crate::cache::MAX_CACHE_AGE;
-use sea_orm::prelude::{ChronoUnixTimestamp, DateTimeUtc};
+use sea_orm::prelude::*;
 use std::time::SystemTime;
+
+fn now() -> DateTimeUtc {
+    DateTimeUtc::from(SystemTime::now())
+}
 
 pub trait GetCacheTime {
     fn get_cache_time(&self) -> ChronoUnixTimestamp;
     fn is_too_old(&self) -> bool {
-        DateTimeUtc::from(SystemTime::now()) - self.get_cache_time().to_utc() > MAX_CACHE_AGE
+        now() - *self.get_cache_time() < MAX_CACHE_AGE
     }
 }
 
@@ -15,15 +20,17 @@ pub trait SetCacheTime {
     where
         Self: Sized,
     {
-        self.set_cache_time(DateTimeUtc::from(SystemTime::now()).into())
+        self.set_cache_time(now().into())
     }
 }
 
 pub mod repository {
-    use crate::cache::orm::{GetCacheTime, SetCacheTime};
+    use std::sync::Arc;
+    use crate::cache::orm::{now, GetCacheTime, SetCacheTime};
     use sea_orm::entity::prelude::*;
     use sea_orm::{value::ChronoUnixTimestamp, DeriveEntityModel, IntoActiveModel, Set};
-    use crate::http::repository::Repository;
+    use crate::http::release_file::ReleaseFetchData;
+    use crate::http::repository::RepositoryFetchData;
 
     #[sea_orm::model]
     #[derive(Clone, Debug, DeriveEntityModel)]
@@ -43,16 +50,9 @@ pub mod repository {
 
     impl ActiveModelBehavior for ActiveModel {}
 
-    impl GetCacheTime for Model {
+    impl GetCacheTime for ModelEx {
         fn get_cache_time(&self) -> ChronoUnixTimestamp {
             self.last_modified
-        }
-    }
-
-    impl SetCacheTime for ActiveModel {
-        fn set_cache_time(mut self, cache_time: ChronoUnixTimestamp) -> Self {
-            self.last_modified = Set(cache_time);
-            self
         }
     }
 
@@ -62,9 +62,24 @@ pub mod repository {
         }
     }
 
-    impl IntoActiveModel<ActiveModel> for Repository {
-        fn into_active_model(self) -> ActiveModel {
-            todo!()
+    impl From<RepositoryFetchData> for ActiveModelEx {
+        fn from(RepositoryFetchData { repository_dir, release_files }: RepositoryFetchData) -> Self {
+            let mut active_model_ex = ActiveModel::builder()
+                .set_url(repository_dir);
+            active_model_ex.releases.replace_all(
+                release_files.into_iter().map(Into::into)
+            );
+            active_model_ex
+        }
+    }
+
+    impl TryFrom<ModelEx> for RepositoryFetchData {
+        type Error = DbErr;
+        fn try_from(ModelEx { url, releases, .. }: ModelEx) -> Result<Self, Self::Error> {
+            Ok(Self {
+                repository_dir: url.parse().map_err(|e| DbErr::TryIntoErr { from: "String", into: "Url", source: Arc::new(e) })?,
+                release_files: releases.into_iter().map(Into::into).collect(),
+            })
         }
     }
 }
@@ -73,11 +88,15 @@ pub mod repository {
 /// This means those in a suite directory, for a structured repository.
 /// In a flat repository, it is located in the repository directory.
 pub mod release {
+    use std::sync::Arc;
     use crate::cache::orm::{GetCacheTime, SetCacheTime};
     use sea_orm::compound::HasMany;
     use sea_orm::entity::prelude::*;
+    use sea_orm::{ColumnAsExpr, FromQueryResult, IntoActiveModel, PartialModelTrait, QuerySelect};
     use macros::partial_model_trait_impl;
+    use crate::deb822_transform::release::ReleaseFileRef;
     use crate::http::release_file::ReleaseFetchData;
+    use crate::http::repository::RepositoryFetchData;
 
     #[sea_orm::model]
     #[derive(Clone, Debug, DeriveEntityModel)]
@@ -105,9 +124,24 @@ pub mod release {
 
     impl ActiveModelBehavior for ActiveModel {}
 
-    partial_model_trait_impl! {
-        ReleaseFetchData {
-            url => String,
+    impl From<ReleaseFetchData> for ActiveModelEx {
+        fn from(value: ReleaseFetchData) -> Self {
+            let mut active_model_ex = ActiveModel::builder()
+                .set_url(value.url);
+            active_model_ex.package_indexes.replace_all(
+                value.package_index_refs.into_iter().map(Into::into).map(ActiveModel::into_ex)
+            );
+            active_model_ex
+        }
+    }
+
+    impl TryFrom<ModelEx> for ReleaseFetchData {
+        type Error = DbErr;
+        fn try_from(ModelEx { url, package_indexes, .. }: ModelEx) -> Result<Self, Self::Error> {
+            Ok(Self {
+                url: url.try_into().map_err(|e| DbErr::TryIntoErr { from: "String", into: "Url", source: Arc::new(e) })?,
+                package_index_refs: package_indexes.into_iter().map(Into::into).collect(),
+            })
         }
     }
 }

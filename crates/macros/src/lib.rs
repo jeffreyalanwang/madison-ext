@@ -20,7 +20,7 @@ pub fn any(input: TokenStream) -> TokenStream {
 
 /// Selects the first [Some] value from an ordered list of futures.
 #[proc_macro]
-pub fn select_first_some(input: TokenStream) -> TokenStream {
+pub fn filter_select_first(input: TokenStream) -> TokenStream {
     let values: Punctuated<Expr, token::Comma> = parse_macro_input!(input with Punctuated::parse_terminated);
     if values.is_empty() {
         return syn::Error::new_spanned(values, "select_first_some requires at least one argument")
@@ -30,9 +30,9 @@ pub fn select_first_some(input: TokenStream) -> TokenStream {
     let values: Vec<_> = values.into_iter().collect();
 
     quote! {{
-        let mut futs = futures::stream::FuturesOrdered::default();
-        #( futs.push_back(#values); )*
-        futs.find_map(|opt| opt).await
+        let mut futs = futures::stream::FuturesOrdered::<Pin<Box<dyn Future<Output = _ >>>>::default();
+        #( futs.push_back(Box::pin(#values)); )*
+        futures::stream::StreamExt::filter_map(futs, std::future::ready).next().await
     }}.into()
 }
 
@@ -98,7 +98,7 @@ mod derive_type_mapping_partial_model {
                 parse_quote!(Column::#capitalized_name)
             };
 
-            Ok(Self { name, type_in_db, column_enum_variant, })
+            Ok(Self { name, type_in_db, column_enum_variant })
         }
     }
 
@@ -167,6 +167,7 @@ mod derive_type_mapping_partial_model {
                     let select = {
                         let col_alias = format!("{}{}", pre.unwrap_or_default(), stringify!(#name));
                         let col_expr = match nested_alias {
+                            None => #column_enum_variant.into_column_as_expr(),
                             Some(nested_alias) => {
                                 let expr = Expr::col((nested_alias, #column_enum_variant));
                                 #column_enum_variant.select_as(expr)

@@ -78,27 +78,13 @@ pub enum CacheRefresh<T> {
     NoUpdate,
     Update(T),
 }
-
-impl<T> CacheRefresh<T> {
-    pub fn unwrap_or_else<F>(self, f: F) -> T
-    where
-        F: FnOnce() -> T,
-    {
-        use CacheRefresh::*;
-        match self {
-            NoUpdate => f(),
-            Update(x) => x,
-        }
-    }
-}
-
 pub async fn cache_refresh(
     release_file: Url,
     cache_time: &chrono::DateTime<Utc>
 ) -> reqwest::Result<CacheRefresh<ReleaseFetchData>> {
     use CacheRefresh::*;
 
-    let response = HTTP_CLIENT.get(release_file)
+    let response = HTTP_CLIENT.get(release_file.clone())
         .header("If-Modified-Since", cache_time.to_rfc2822())
         .send()
         .await

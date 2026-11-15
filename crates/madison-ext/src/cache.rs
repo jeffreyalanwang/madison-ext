@@ -1,17 +1,17 @@
 use crate::{
-    cache::open_package_index_caches::OpenedPackageIndex,
-    cache::open_package_index_caches::open_or_fetch_package_index_caches,
+    cache::package_index_lock::OpenedPackageIndex,
+    cache::package_index_lock::open_or_fetch_package_index_caches,
     cache::prune::prune_package_indexes,
     deb822_transform::release::ReleaseFileRef
 };
 use sea_orm::sea_query::value::prelude::chrono::TimeDelta;
 use url::Url;
 
-mod get_package_index_refs;
+mod query_by_url;
 mod prune;
 pub mod env;
 pub mod orm;
-pub mod open_package_index_caches;
+pub mod package_index_lock;
 
 /// Max time the last web response from an external host can be reused.
 const MAX_CACHE_AGE: TimeDelta = TimeDelta::minutes(1);
@@ -21,9 +21,9 @@ const MAX_CACHE_AGE: TimeDelta = TimeDelta::minutes(1);
 /// 
 /// For use with completions.
 pub mod no_update {
-    use crate::cache::open_package_index_caches::{OpenedPackageIndex, open_available_package_index_caches, open_or_fetch_package_index_caches};
+    use crate::cache::package_index_lock::{OpenedPackageIndex, open_available_package_index_caches, open_or_fetch_package_index_caches};
     use crate::cache::prune::prune_package_indexes;
-    use crate::cache::{env, get_package_index_refs};
+    use crate::cache::{env, query_by_url};
     use crate::deb822_transform::release::ReleaseFileRef;
     use sea_orm::sea_query::{Expr, Func};
     use sea_orm::{ColumnTrait as _, DbErr, EntityTrait as _, Order, QueryFilter as _, QueryOrder as _, TransactionTrait};
@@ -66,12 +66,12 @@ pub mod no_update {
         Ok({
             let db = env.db();
             if !WITH_FETCH {
-                get_package_index_refs::cached_only(&db, &query_url).await?
+                query_by_url::cached_only(&db, &query_url).await?
             } else {
                 let txn = db.begin().await?;
-                let out = match get_package_index_refs::get_or_fetch(&txn, &query_url).await? {
+                let out = match query_by_url::get_or_fetch(&txn, &query_url).await? {
                     Some(vec) => vec,
-                    None => get_package_index_refs::cached_only(&txn, &query_url).await?,
+                    None => query_by_url::cached_only(&txn, &query_url).await?,
                 };
                 txn.commit().await?;
                 out
@@ -89,7 +89,7 @@ pub mod no_update {
             let txn = env.txn().await?;
             
             let mut package_indexes = if WITH_FETCH {
-                match get_package_index_refs::get_or_fetch(&txn, &query_url).await? {
+                match query_by_url::get_or_fetch(&txn, &query_url).await? {
                     Some(package_indexes) => package_indexes,
                     _ => {
                         prune_package_indexes(env, &txn).await?;
@@ -101,7 +101,7 @@ pub mod no_update {
                     }
                 }
             } else {
-                get_package_index_refs::cached_only(&txn, &query_url).await?
+                query_by_url::cached_only(&txn, &query_url).await?
             };
             
             package_indexes.retain(filter_collection);
@@ -131,7 +131,7 @@ pub async fn get_updated_package_indexes(
     loop {
         let txn = env.txn().await?;
     
-        let Some(mut package_indexes) = get_package_index_refs::get_or_update(&txn, &query_url).await? else {
+        let Some(mut package_indexes) = query_by_url::get_or_update(&txn, &query_url).await? else {
             prune_package_indexes(env, &txn).await?;
 
             // Close the transaction + loop to a new one, so
