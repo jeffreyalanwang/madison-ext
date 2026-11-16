@@ -86,7 +86,7 @@ mod tests {
             s.trim().into()
         };
 
-        println!("{}", result_string);
+        println!("{result_string}");
 
         assert_eq!(result_string.lines().count(), package_names.len() * 3 - 1); // 2 entries per package, plus newline between each 2 packages
         for package_name in package_names {

@@ -1,7 +1,8 @@
-use std::ops::Deref;
 use crate::cache::MAX_CACHE_AGE;
 use sea_orm::prelude::*;
+use std::sync::Arc;
 use std::time::SystemTime;
+use url::Url;
 
 fn now() -> DateTimeUtc {
     DateTimeUtc::from(SystemTime::now())
@@ -24,13 +25,49 @@ pub trait SetCacheTime {
     }
 }
 
+fn parse_db_string_to_url(db_string: String) -> Result<Url, DbErr> {
+    db_string.parse().map_err(|err: url::ParseError| {
+        DbErr::TryIntoErr {
+            from: "String",
+            into: "Url",
+            source: Arc::new(err),
+        }
+    })
+}
+
+macro_rules! impl_partial_model_trait {
+    (
+        $target:ty {
+            $( $col:expr ),* $(,)?
+        }
+    ) => {
+        impl PartialModelTrait for $target {
+            fn select_cols_nested<S: sea_orm::QuerySelect>(select: S, pre: Option<&str>, nested_alias: Option<&'static str>) -> S {
+                $(
+                    let select = {
+                        let col_alias = format!("{}{}", pre.unwrap_or_default(), $col.as_str());
+                        let col_expr = match nested_alias {
+                            None => sea_orm::ColumnAsExpr::into_column_as_expr($col),
+                            Some(nested_alias) => {
+                                let expr = Expr::col((nested_alias, $col));
+                                $col.select_as(expr)
+                            }
+                        };
+                        select.column_as(col_expr, col_alias)
+                    };
+                )*
+                select
+            }
+        }
+    };
+}
+
 pub mod repository {
-    use std::sync::Arc;
-    use crate::cache::orm::{now, GetCacheTime, SetCacheTime};
-    use sea_orm::entity::prelude::*;
-    use sea_orm::{value::ChronoUnixTimestamp, DeriveEntityModel, IntoActiveModel, Set};
+    use crate::cache::orm::{GetCacheTime, SetCacheTime, parse_db_string_to_url};
     use crate::http::release_file::ReleaseFetchData;
     use crate::http::repository::RepositoryFetchData;
+    use sea_orm::entity::prelude::*;
+    use sea_orm::{DeriveEntityModel, value::ChronoUnixTimestamp};
 
     #[sea_orm::model]
     #[derive(Clone, Debug, DeriveEntityModel)]
@@ -55,7 +92,6 @@ pub mod repository {
             self.last_modified
         }
     }
-
     impl SetCacheTime for ActiveModelEx {
         fn set_cache_time(self, cache_time: ChronoUnixTimestamp) -> Self {
             self.set_last_modified(cache_time)
@@ -72,13 +108,12 @@ pub mod repository {
             active_model_ex
         }
     }
-
     impl TryFrom<ModelEx> for RepositoryFetchData {
         type Error = DbErr;
         fn try_from(ModelEx { url, releases, .. }: ModelEx) -> Result<Self, Self::Error> {
             Ok(Self {
-                repository_dir: url.parse().map_err(|e| DbErr::TryIntoErr { from: "String", into: "Url", source: Arc::new(e) })?,
-                release_files: releases.into_iter().map(Into::into).collect(),
+                repository_dir: parse_db_string_to_url(url)?,
+                release_files: releases.into_iter().map(TryInto::try_into).collect::<Result<_, _>>()?,
             })
         }
     }
@@ -88,15 +123,10 @@ pub mod repository {
 /// This means those in a suite directory, for a structured repository.
 /// In a flat repository, it is located in the repository directory.
 pub mod release {
-    use std::sync::Arc;
-    use crate::cache::orm::{GetCacheTime, SetCacheTime};
+    use crate::cache::orm::parse_db_string_to_url;
+    use crate::http::release_file::ReleaseFetchData;
     use sea_orm::compound::HasMany;
     use sea_orm::entity::prelude::*;
-    use sea_orm::{ColumnAsExpr, FromQueryResult, IntoActiveModel, PartialModelTrait, QuerySelect};
-    use macros::partial_model_trait_impl;
-    use crate::deb822_transform::release::ReleaseFileRef;
-    use crate::http::release_file::ReleaseFetchData;
-    use crate::http::repository::RepositoryFetchData;
 
     #[sea_orm::model]
     #[derive(Clone, Debug, DeriveEntityModel)]
@@ -129,30 +159,27 @@ pub mod release {
             let mut active_model_ex = ActiveModel::builder()
                 .set_url(value.url);
             active_model_ex.package_indexes.replace_all(
-                value.package_index_refs.into_iter().map(Into::into).map(ActiveModel::into_ex)
+                value.package_index_refs.into_iter().map(Into::into)
             );
             active_model_ex
         }
     }
-
     impl TryFrom<ModelEx> for ReleaseFetchData {
         type Error = DbErr;
         fn try_from(ModelEx { url, package_indexes, .. }: ModelEx) -> Result<Self, Self::Error> {
             Ok(Self {
-                url: url.try_into().map_err(|e| DbErr::TryIntoErr { from: "String", into: "Url", source: Arc::new(e) })?,
-                package_index_refs: package_indexes.into_iter().map(Into::into).collect(),
+                url: parse_db_string_to_url(url)?,
+                package_index_refs: package_indexes.into_iter().map(TryFrom::try_from).collect::<Result<_, _>>()?,
             })
         }
     }
 }
 
 pub mod package_index_ref {
-    use std::default;
+    use crate::cache::orm::parse_db_string_to_url;
     use crate::deb822_transform::release::ReleaseFileRef;
     use sea_orm::entity::prelude::*;
-    use sea_orm::{ColumnAsExpr, DeriveEntityModel, FromQueryResult, IntoActiveModel, IntoActiveValue, PartialModelTrait, QuerySelect};
-    use std::sync::Arc;
-    use macros::partial_model_trait_impl;
+    use sea_orm::{DeriveEntityModel, FromQueryResult, PartialModelTrait};
 
     #[sea_orm::model]
     #[derive(Clone, Debug, DeriveEntityModel)]
@@ -179,10 +206,39 @@ pub mod package_index_ref {
 
     impl ActiveModelBehavior for ActiveModel {}
 
-    partial_model_trait_impl! {
+    impl From<ReleaseFileRef> for ActiveModelEx {
+        fn from(ReleaseFileRef { hash, url }: ReleaseFileRef) -> Self {
+            ActiveModelEx::new()
+                .set_hash(hash)
+                .set_url(url)
+        }
+    }
+    impl TryFrom<ModelEx> for ReleaseFileRef {
+        type Error = DbErr;
+        fn try_from(from: ModelEx) -> Result<Self, Self::Error> {
+            let Model { url, hash, .. } = from.into();
+            Ok(Self {
+                url: parse_db_string_to_url(url)?,
+                hash,
+            })
+        }
+    }
+
+    impl FromQueryResult for ReleaseFileRef {
+        fn from_query_result(row: &QueryResult, pre: &str) -> Result<Self, DbErr> {
+            Ok(Self {
+                hash: row.try_get_nullable(pre, Column::Hash.as_str())?,
+                url: {
+                    let s = row.try_get_nullable(pre, Column::Hash.as_str())?;
+                    parse_db_string_to_url(s)?
+                },
+            })
+        }
+    }
+    impl_partial_model_trait!{
         ReleaseFileRef {
-            hash,
-            url => String,
+            Column::Hash,
+            Column::Url,
         }
     }
 }

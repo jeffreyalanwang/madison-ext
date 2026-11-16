@@ -49,7 +49,7 @@ mod structured_repository {
         query_url
     }
 
-    async fn child_dirs(query_url: Url) -> Option<impl IntoIterator<Item = Url>> {
+    async fn child_dirs(query_url: Url) -> Option<impl IntoIterator<IntoIter = impl Iterator<Item = Url> + Send>> {
         Some(walk_remote::list_children(query_url.clone())
             .await.ok()?
             .into_iter()

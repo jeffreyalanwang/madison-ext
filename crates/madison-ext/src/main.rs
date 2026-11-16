@@ -1,10 +1,12 @@
+use std::path::PathBuf;
+
 #[tokio::main]
 async fn main() {
     use clap::{ArgAction, ValueHint, arg};
+    use madison_ext::Env;
     use madison_ext::collection_coords::CollectionFilter;
     use madison_ext::package_filter::PackageFilter;
     use madison_ext::run;
-    use madison_ext::Env;
 
     let arg_matches = clap::Command::new("run")
         .about("Inspect a Debian package archive and display metadata for packages therein.")
@@ -39,29 +41,29 @@ async fn main() {
         )
         .get_matches();
 
-    let env = Env::init(arg_matches.get_one("cache_dir").unwrap()).await.unwrap();
+    let env = Env::init(arg_matches.get_one::<PathBuf>("cache_dir").unwrap()).await.unwrap();
 
     let args = madison_ext::Args {
-        url: arg_matches.get_one("url")
+        url: arg_matches.get_one::<String>("url")
             .unwrap()
             .to_owned(),
         sca: CollectionFilter {
-            suite: arg_matches.get_many::<&str>("suite")
+            suite: arg_matches.get_many::<String>("suite")
                 .unwrap_or_default()
-                .into_iter().map(|&x| x.to_owned()).collect(),
-            component: arg_matches.get_many::<&str>("component")
+                .into_iter().map(|x| x.to_owned()).collect(),
+            component: arg_matches.get_many::<String>("component")
                 .unwrap_or_default()
-                .into_iter().map(|&x| x.to_owned()).collect(),
-            architecture: arg_matches.get_many::<&str>("architecture")
+                .into_iter().map(|x| x.to_owned()).collect(),
+            architecture: arg_matches.get_many::<String>("architecture")
                 .unwrap_or_default()
-                .into_iter().map(|&x| x.to_owned()).collect(),
+                .into_iter().map(|x| x.to_owned()).collect(),
         },
         packages: PackageFilter {
-            package_names: arg_matches.get_many::<&str>("package_names")
+            package_names: arg_matches.get_many::<String>("package_names")
                 .unwrap_or_default()
-                .into_iter().map(|&x| x.to_owned()).collect(),
-            source_and_binary: arg_matches.get_one("package_names")
-                .unwrap_or_default()
+                .into_iter().map(|x| x.to_owned()).collect(),
+            source_and_binary: arg_matches.get_one::<bool>("package_names")
+                .unwrap()
                 .to_owned(),
         },
     };

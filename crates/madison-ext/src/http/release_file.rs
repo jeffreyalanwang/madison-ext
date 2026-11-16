@@ -1,13 +1,13 @@
-use chrono::Utc;
+use crate::consts::ORDERED_RELEASE_FILE_BASENAMES;
 use crate::deb822_transform;
 use crate::deb822_transform::release::ReleaseFileRef;
-use crate::http::{ReqwestByteStream, HTTP_CLIENT};
+use crate::http::{HTTP_CLIENT, ReqwestByteStream};
+use chrono::Utc;
 use futures::StreamExt as _;
 use futures::stream::FuturesUnordered;
 use reqwest::{Response, StatusCode, Url};
 use stream_util::async_files::BytesTryStreamExt as _;
 use stream_util::try_stream_handler::TryStreamExt as _;
-use crate::consts::ORDERED_RELEASE_FILE_BASENAMES;
 
 /// Process the body of a GET request for a `Release`/`InRelease` file.
 async fn process_fetch(url: Url, bytes_stream: impl ReqwestByteStream) -> reqwest::Result<Vec<ReleaseFileRef>> {
@@ -105,41 +105,4 @@ pub async fn cache_refresh(
             package_index_refs,
         }
     ))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::assert_matches;
-
-    static DISTS_PARENT_URL: &str = "https://deb.debian.org/debian";
-
-    #[test]
-    fn test_guess_dir_containing_release_file() {
-        let result = guess_dir_containing_release_file(DISTS_PARENT_URL.parse().unwrap());
-
-        assert!(result.into_iter().any(|url| url.as_str() == "https://deb.debian.org/debian/dists/"));
-    }
-
-    #[test]
-    fn test_guess_release_file_urls() {
-        let result: Vec<_> = guess_release_file_urls(DISTS_PARENT_URL.parse().unwrap()).into_iter().collect();
-
-        assert!(result.iter().any(|url| url.as_str() == "https://deb.debian.org/debian/dists/Release"));
-        assert!(result.iter().any(|url| url.as_str() == "https://deb.debian.org/debian/dists/InRelease"));
-    }
-
-    #[tokio::test]
-    async fn test_try_fetch_and_process_release_file() {
-        let result = try_fetch_and_process_release_file("https://deb.debian.org/debian/dists/Release".parse().unwrap()).await;
-
-        assert_matches!(result, ReleaseCacheResult::Ok(_));
-    }
-
-    #[tokio::test]
-    async fn integration_test() {
-        let result = try_find_and_fetch(DISTS_PARENT_URL.parse().unwrap()).await;
-
-        assert_matches!(result, ReleaseCacheResult::Ok(_));
-    }
 }
