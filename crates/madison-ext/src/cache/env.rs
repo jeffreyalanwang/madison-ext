@@ -49,8 +49,8 @@ pub mod test_util {
     impl Drop for CacheGuard {
         fn drop(&mut self) {
             match std::fs::remove_dir_all(&self.0) {
-                Ok(_) => {}
-                Err(err) => eprintln!("Failed to remove dir: {err:?}"),
+                Ok(_) => println!("Removed temp test dir at {}", self.0.display()),
+                Err(err) => eprintln!("Failed to remove dir {}: {err:?}", self.0.display()),
             }
         }
     }

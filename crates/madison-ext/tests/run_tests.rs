@@ -8,7 +8,7 @@
 
 mod common;
 
-use crate::common::{MockServerTestEnv, set_up};
+use crate::common::MockServerTestEnv;
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
 use madison_ext::{Args, Deb822Item, Deb822Value, run};
@@ -36,26 +36,23 @@ fn package_name_unwrap_owned(package: &Deb822Item) -> String {
 
 #[tokio::test]
 async fn run_returns_all_packages_for_default_args() {
+    let test_env = MockServerTestEnv::set_up().await;
     unpack_data_file!(
         _file, "Packages";
         package_names: HashSet<String>;
         source_url: Url, |url: String| url.parse().unwrap();
     );
-    let MockServerTestEnv { base_url, run_env, .. } = set_up().await;
-    let url = base_url.join(source_url.path()).unwrap().to_string();
 
+    // Execute
     let args = Args {
-        url,
+        url: test_env.mock_server_url(source_url).to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter::default(),
     };
-
-    // Execute
-    let result_packages = run(&run_env, args).await.unwrap();
-
-    println!("{result_packages:#?}");
+    let result_packages = run(&test_env.run_env, args).await.unwrap();
 
     // Assert
+    println!("{result_packages:#?}");
     let result_packages_set: HashSet<_> = result_packages.iter().map(package_name_unwrap_owned).collect();
     assert_eq!(result_packages_set, package_names, "expected one item per package");
 }
@@ -63,25 +60,23 @@ async fn run_returns_all_packages_for_default_args() {
 /// A package-name filter restricts results to the matching stanza.
 #[tokio::test]
 async fn run_filters_by_package_name() {
+    let test_env = MockServerTestEnv::set_up().await;
     unpack_data_file!(
         _file, "Packages";
         package_names: Vec<String>, |package_names: Vec<String>| package_names.into_iter().take(1).collect();
         source_url: Url, |url: String| url.parse().unwrap();
     );
-    let MockServerTestEnv { base_url, run_env, .. } = set_up().await;
-    let url = base_url.join(source_url.path()).unwrap().to_string();
 
+    // Execute
     let args = Args {
-        url,
+        url: test_env.mock_server_url(source_url).to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter {
             package_names: package_names.clone(),
             source_and_binary: false,
         },
     };
-
-    // Execute
-    let packages = run(&run_env, args).await.unwrap();
+    let packages = run(&test_env.run_env, args).await.unwrap();
 
     // Assert
     let actual_package_names: Vec<String> = packages.iter().map(package_name_unwrap_owned).collect();
@@ -92,26 +87,25 @@ async fn run_filters_by_package_name() {
 /// successful fetches occur, and the result is identical.
 #[tokio::test]
 async fn run_uses_cache_on_second_call() {
+    let test_env = MockServerTestEnv::set_up().await;
     unpack_data_file!(
         _file, "Packages";
         source_url: Url, |url: String| url.parse().unwrap();
     );
-    let MockServerTestEnv { base_url, run_env, served, .. } = set_up().await;
-    let url = base_url.join(source_url.path()).unwrap().to_string();
 
+    // Execute
     let args = Args {
-        url,
+        url: test_env.mock_server_url(source_url).to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter::default(),
     };
 
-    // Execute
-    let first = run(&run_env, args.clone()).await.unwrap();
-    let served_after_first = served.load(Ordering::SeqCst);
+    let first = run(&test_env.run_env, args.clone()).await.unwrap();
+    let served_after_first = test_env.served.load(Ordering::SeqCst);
     assert_eq!(served_after_first, 2);
 
-    let second = run(&run_env, args.clone()).await.unwrap();
-    let served_after_second = served.load(Ordering::SeqCst);
+    let second = run(&test_env.run_env, args.clone()).await.unwrap();
+    let served_after_second = test_env.served.load(Ordering::SeqCst);
 
     // Assert
     assert_eq!(first.len(), second.len());

@@ -152,11 +152,10 @@ pub async fn get_or_update(
             // Short-circuit if the record is very recent
             if !is_too_old {
                 return Ok(Some(
-                    deep_repository
-                        .release_files
-                        .into_iter()
-                        .flat_map(|x| x.package_index_refs)
-                        .collect(),
+                    deep_repository.release_files
+                    .into_iter()
+                    .flat_map(|x| x.package_index_refs)
+                    .collect()
                 ));
             }
 
@@ -170,11 +169,10 @@ pub async fn get_or_update(
             let _ = updated_model.update(db).await?;
 
             return Ok(Some(
-                updated
-                    .release_files
-                    .into_iter()
-                    .flat_map(|x| x.package_index_refs)
-                    .collect(),
+                updated.release_files
+                .into_iter()
+                .flat_map(|x| x.package_index_refs)
+                .collect(),
             ));
         }
     }

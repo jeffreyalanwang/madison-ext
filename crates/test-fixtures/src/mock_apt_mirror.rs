@@ -81,5 +81,6 @@ pub struct ServerGuard(tokio::task::JoinHandle<()>);
 impl Drop for ServerGuard {
     fn drop(&mut self) {
         self.0.abort();
+        println!("Server aborted");
     }
 }
