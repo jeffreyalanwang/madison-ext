@@ -57,7 +57,9 @@ mod tests {
         let (env, delete_guard) = madison_ext::Env::test(&*port_no).await;
 
         // Start Axum server
-        let server_handle = tokio::spawn(axum::serve(listener, routes::app(env)).into_future());
+        let server_handle = tokio::spawn(
+            axum::serve(listener, routes::app(env)).into_future()
+        );
 
         // Guard drops server, then cleans up FS
         struct Guard<T, U>(JoinHandle<T>, U);

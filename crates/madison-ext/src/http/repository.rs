@@ -127,7 +127,8 @@ mod flat_repository {
     use std::borrow::Cow;
     use url::Url;
 
-    pub async fn try_fetch(query_url: Url) -> Option<RepositoryFetchData> {
+    pub async fn try_fetch(mut query_url: Url) -> Option<RepositoryFetchData> {
+        query_url.path_segments_mut().unwrap().pop_if_empty().push("");
         let release_file = release_file::try_fetch_for(query_url.clone()).await.ok()?;
         Some(RepositoryFetchData {
             repository_dir: query_url,

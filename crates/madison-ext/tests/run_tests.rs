@@ -14,7 +14,6 @@ use madison_ext::package_filter::PackageFilter;
 use madison_ext::{Args, Deb822Item, Deb822Value, run};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
-use stream_find::StreamFind;
 use test_fixtures::unpack_data_file;
 use url::Url;
 

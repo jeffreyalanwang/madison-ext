@@ -64,7 +64,6 @@ macro_rules! impl_partial_model_trait {
 
 pub mod repository {
     use crate::cache::orm::{GetCacheTime, SetCacheTime, parse_db_string_to_url};
-    use crate::http::release_file::ReleaseFetchData;
     use crate::http::repository::RepositoryFetchData;
     use sea_orm::entity::prelude::*;
     use sea_orm::{DeriveEntityModel, value::ChronoUnixTimestamp};
