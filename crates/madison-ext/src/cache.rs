@@ -20,6 +20,7 @@ const MAX_CACHE_AGE: TimeDelta = TimeDelta::minutes(1);
 /// and optionally make no network requests at all.
 /// 
 /// For use with completions.
+#[cfg(feature = "suggest")]
 pub mod no_update {
     use crate::cache::package_index_lock::{OpenedPackageIndex, open_available_package_index_caches, open_or_fetch_package_index_caches};
     use crate::cache::prune::prune_package_indexes;
@@ -36,7 +37,7 @@ pub mod no_update {
     /// For suggesting repo URL completions.
     pub async fn get_urls_starting_with(
         env: &impl env::DbTrait,
-        url_input: String
+        url_input: String,
     ) -> Result<Vec<String>, DbErr> {
         let db = env.db();
 
@@ -61,7 +62,7 @@ pub mod no_update {
     /// For suggesting completions for any of the collection filters.
     pub async fn get_package_index_refs<const WITH_FETCH: bool>(
         env: &impl env::DbTrait,
-        query_url: Url
+        query_url: Url,
     ) -> anyhow::Result<Vec<ReleaseFileRef>> {
         Ok({
             let db = env.db();
@@ -83,7 +84,7 @@ pub mod no_update {
     pub async fn get_package_indexes<const WITH_FETCH: bool>(
         env: &(impl env::DbTrait + env::PackageIndexListTrait),
         query_url: Url,
-        filter_collection: impl Fn(&ReleaseFileRef) -> bool
+        filter_collection: impl Fn(&ReleaseFileRef) -> bool,
     ) -> anyhow::Result<Vec<OpenedPackageIndex>> {
         loop {
             let txn = env.txn().await?;
@@ -126,9 +127,9 @@ pub mod no_update {
 pub async fn get_updated_package_indexes(
     env: &(impl env::DbTrait + env::PackageIndexListTrait),
     query_url: Url,
-    filter_collection: impl Fn(&ReleaseFileRef) -> bool
+    filter_collection: impl Fn(&ReleaseFileRef) -> bool,
 ) -> anyhow::Result<Vec<OpenedPackageIndex>> {
-    loop {
+    loop {  
         let txn = env.txn().await?;
     
         let Some(mut package_indexes) = query_by_url::get_or_update(&txn, &query_url).await? else {
@@ -149,4 +150,22 @@ pub async fn get_updated_package_indexes(
         drop(txn);
         return Ok(out)
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::cache::env::Env;
+    use super::*;
+
+    const QUERY_URL: &str = "https://deb.debian.org/debian/dists/trixie/main/binary-amd64/";
+
+    #[tokio::test]
+    async fn test_get_updated_package_indexes() {
+        let (env, _guard) = Env::test_auto_id().await;
+        
+        let result = get_updated_package_indexes(&env, QUERY_URL.parse().unwrap(), |_| true).await;
+
+        let _ = result.unwrap();
+    }
+
 }

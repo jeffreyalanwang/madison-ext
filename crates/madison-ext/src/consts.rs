@@ -1,7 +1,5 @@
 //! Consts which may be useful to share between modules.
 
-pub const ETAG_KEY_HEADERS: [&str; 2] = ["etag", "last-modified"];
-
 pub const DISTS: &str = "dists";
 pub const DISTS_WITH_TRAILING_SLASH: &str = "dists/";
 

@@ -8,16 +8,13 @@
 
 mod common;
 
-use crate::common::MockServerTestEnv;
+use crate::common::{TEST_QUERY_PACKAGES, TEST_URL, TestEnv};
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
 use madison_ext::{Args, Deb822Item, Deb822Value, run};
 use std::collections::HashSet;
-use std::sync::atomic::Ordering;
-use test_fixtures::unpack_data_file;
-use url::Url;
 
-fn package_name(package: &Deb822Item) -> Option<&str> {
+fn package_name(package: &Deb822Item) -> String {
     package.into_iter().find_map(|(key, value)| {
         if key == "Package" {
             let Deb822Value::Str(name) = value else {
@@ -27,90 +24,80 @@ fn package_name(package: &Deb822Item) -> Option<&str> {
         } else {
             None
         }
-    })
-}
-
-fn package_name_unwrap_owned(package: &Deb822Item) -> String {
-    package_name(package).unwrap().to_string()
+    }).unwrap().to_string()
 }
 
 #[tokio::test]
-async fn run_returns_all_packages_for_default_args() {
-    let test_env = MockServerTestEnv::set_up().await;
-    unpack_data_file!(
-        _file, "Packages";
-        package_names: HashSet<String>;
-        source_url: Url, |url: String| url.parse().unwrap();
-    );
-
-    // Execute
+async fn default_args() {
+    let test = TestEnv::set_up().await;
+    
     let args = Args {
-        url: test_env.mock_server_url(source_url).to_string(),
+        url: TEST_URL.to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter::default(),
     };
-    let result_packages = run(&test_env.run_env, args).await.unwrap();
+
+    // Execute
+    let result_packages = run(&test.run_env, args).await.unwrap();
 
     // Assert
     println!("{result_packages:#?}");
-    let result_packages_set: HashSet<_> = result_packages.iter().map(package_name_unwrap_owned).collect();
-    assert_eq!(result_packages_set, package_names, "expected one item per package");
+    let result_packages_set: HashSet<_> = result_packages.iter().map(package_name).collect();
+    
+    todo!(r#"
+        assert_eq!(result_packages_set, package_names, "expected one item per package");
+    "#);
 }
 
 /// A package-name filter restricts results to the matching stanza.
 #[tokio::test]
-async fn run_filters_by_package_name() {
-    let test_env = MockServerTestEnv::set_up().await;
-    unpack_data_file!(
-        _file, "Packages";
-        package_names: Vec<String>, |package_names: Vec<String>| package_names.into_iter().take(1).collect();
-        source_url: Url, |url: String| url.parse().unwrap();
-    );
+async fn filters_by_package_name() {
+    todo!();
+    let test = TestEnv::set_up().await;
 
-    // Execute
+    let package_names: Vec<_> = TEST_QUERY_PACKAGES.iter().map(ToString::to_string).collect();
     let args = Args {
-        url: test_env.mock_server_url(source_url).to_string(),
+        url: TEST_URL.to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter {
             package_names: package_names.clone(),
             source_and_binary: false,
         },
     };
-    let packages = run(&test_env.run_env, args).await.unwrap();
+    
+    // Execute
+    let packages = run(&test.run_env, args).await.unwrap();
 
     // Assert
-    let actual_package_names: Vec<String> = packages.iter().map(package_name_unwrap_owned).collect();
+    let actual_package_names: Vec<String> = packages.iter().map(package_name).collect();
     assert_eq!(actual_package_names, package_names);
 }
 
 /// A second `run` within the cache window reuses cached data: no further
 /// successful fetches occur, and the result is identical.
 #[tokio::test]
-async fn run_uses_cache_on_second_call() {
-    let test_env = MockServerTestEnv::set_up().await;
-    unpack_data_file!(
-        _file, "Packages";
-        source_url: Url, |url: String| url.parse().unwrap();
-    );
+async fn uses_cache_on_second_call() {
+    todo!();
+    // let test = TestEnv::set_up().await;
+    
+    // // Execute
+    // let args = Args {
+    //     url: TEST_URL.to_string(),
+    //     sca: CollectionFilter::default(),
+    //     packages: PackageFilter::default(),
+    // };
 
-    // Execute
-    let args = Args {
-        url: test_env.mock_server_url(source_url).to_string(),
-        sca: CollectionFilter::default(),
-        packages: PackageFilter::default(),
-    };
+    // let first = run(&test.run_env, args.clone()).await.unwrap();
+    // let served_after_first = test.served.load(Ordering::SeqCst);
+    // assert_eq!(served_after_first, 2);
 
-    let first = run(&test_env.run_env, args.clone()).await.unwrap();
-    let served_after_first = test_env.served.load(Ordering::SeqCst);
-    assert_eq!(served_after_first, 2);
+    // let second = run(&test.run_env, args.clone()).await.unwrap();
+    // let served_after_second = test.served.load(Ordering::SeqCst);
 
-    let second = run(&test_env.run_env, args.clone()).await.unwrap();
-    let served_after_second = test_env.served.load(Ordering::SeqCst);
-
-    // Assert
-    assert_eq!(first.len(), second.len());
-    assert_eq!(
-        served_after_first, served_after_second,
-        "second run should serve nothing new from the network",
-    );
+    // // Assert
+    // assert_eq!(first.len(), second.len());
+    // assert_eq!(
+    //     served_after_first, served_after_second,
+    //     "second run should serve nothing new from the network",
+    // );
 }

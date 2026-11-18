@@ -125,6 +125,7 @@ async fn open_or_init_exclusive(path: impl AsRef<Path>, init: impl AsyncFnOnce(&
 pub type OpenedPackageIndex = (ReleaseFileRef, tokio::fs::File);
 
 /// Filters out any requested files if they have not been cached locally.
+#[cfg(feature = "suggest")]
 pub(super) async fn open_available_package_index_caches(env: &impl env::PackageIndexTrait, package_indexes: impl IntoIterator<Item = ReleaseFileRef>) -> io::Result<Vec<OpenedPackageIndex>> {
     let results = try_join_all(
         package_indexes.into_iter().map(async |file_ref| {

@@ -31,7 +31,8 @@ impl Env {
 
 #[cfg(feature = "test-util")]
 pub mod test_util {
-    use crate::Env;
+    use short_id::short_id_with_bytes;
+    use super::Env;
     use std::path::PathBuf;
 
     impl Env {
@@ -43,6 +44,12 @@ pub mod test_util {
 
             (this, CacheGuard(dir))
         }
+
+        pub async fn test_auto_id() -> (Self, CacheGuard) {
+            let test_id = test_id();
+            println!("Generated test ID: {test_id}");
+            Self::test(&test_id).await
+        }
     }
 
     pub struct CacheGuard(PathBuf);
@@ -53,6 +60,12 @@ pub mod test_util {
                 Err(err) => eprintln!("Failed to remove dir {}: {err:?}", self.0.display()),
             }
         }
+    }
+
+    fn test_id() -> String {
+        let a = chrono::Local::now().to_rfc3339();
+        let b = short_id_with_bytes(6).unwrap();
+        format!("{a}_{b}")
     }
 }
 

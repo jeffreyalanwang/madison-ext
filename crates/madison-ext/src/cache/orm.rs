@@ -73,7 +73,7 @@ pub mod repository {
     #[sea_orm(table_name = "repository")]
     pub struct Model {
         /// Stores the url of the repository containing the Release file.
-        #[sea_orm(primary_key)]
+        #[sea_orm(primary_key, auto_increment = false)]
         pub url: String,
 
         /// The last time this record in local cache was synced.
@@ -132,7 +132,7 @@ pub mod release {
     #[sea_orm(table_name = "release")]
     pub struct Model {
         /// Stores the url of the Release file.
-        #[sea_orm(primary_key)]
+        #[sea_orm(primary_key, auto_increment = false)]
         pub url: String,
 
         pub repository_url: String,
@@ -184,12 +184,12 @@ pub mod package_index_ref {
     #[derive(Clone, Debug, DeriveEntityModel)]
     #[sea_orm(table_name = "package_index_ref")]
     pub struct Model {
-        #[sea_orm(primary_key)]
-        pub release_url: String,
-
+        #[sea_orm(primary_key, auto_increment = false)]
         pub url: String,
 
-        #[sea_orm(primary_key, indexed)] // also needs its own index
+        pub release_url: String,
+
+        #[sea_orm(indexed)]
         pub hash: String,
 
         // Relations
@@ -239,5 +239,42 @@ pub mod package_index_ref {
             Column::Hash,
             Column::Url,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::cache::orm::{self, SetCacheTime};
+    use crate::http::repository::RepositoryFetchData;
+    use crate::http::release_file::ReleaseFetchData;
+    use crate::deb822_transform::release::ReleaseFileRef;
+    use crate::cache::env::{Env, DbTrait};
+
+    #[tokio::test]
+    async fn test_insert_repository_in_empty_db() {
+        let test_id = chrono::Local::now().to_rfc3339();
+        let (run_env, _cache_guard) = Env::test(&test_id).await;
+        let db = run_env.db();
+
+        let repository_to_insert = RepositoryFetchData {
+            repository_dir: "https://deb.debian.org/debian/dists/".parse().unwrap(),
+            release_files: vec![
+                ReleaseFetchData {
+                    url: "https://deb.debian.org/debian/dists/trixie/InRelease".parse().unwrap(),
+                    package_index_refs: vec![
+                        ReleaseFileRef { 
+                            hash: "effca44697175f0774bf6fba168143c4".to_string(), 
+                            url: "https://deb.debian.org/debian/dists/trixie/main/binary-amd64/Packages.xz".parse().unwrap(),
+                        },
+                    ], 
+                },
+            ],
+        };
+
+        // Execute
+        orm::repository::ActiveModelEx::from(repository_to_insert)
+            .update_last_modified_time()
+            .insert(&db)
+            .await.unwrap();        
     }
 }
