@@ -211,9 +211,10 @@ mod tests {
     /// populate it with a query that updates the database (so returns None),
     /// then query again with [get_or_update].
     #[tokio::test]
+    #[test_log::test]
     async fn test_get_or_update_cache_hit() {
         let query_url = QUERY_URL.parse().unwrap();
-        let (env, _guard) = Env::test_auto_id().await;
+        let (env, _guard) = Env::auto_id_test().await;
         let txn = env.txn().await.unwrap();
 
         // Call once to populate cache
@@ -223,13 +224,14 @@ mod tests {
         // Ensure second call succeeds with cached value
         let result_2 = get_or_update(&txn, &query_url).await.unwrap();
         assert!(result_2.is_some());
-        println!("{result_2:#?}");
+        log::info!("{result_2:#?}");
     }
 
     #[tokio::test]
+    #[test_log::test]
     async fn test_repository_query_cache_hit() {
         let query_url = QUERY_URL.parse().unwrap();
-        let (env, _guard) = Env::test_auto_id().await;
+        let (env, _guard) = Env::auto_id_test().await;
         let txn = env.txn().await.unwrap();
 
         let result_0 = repository_query(orm::repository::Entity::find(), &query_url)
@@ -255,9 +257,10 @@ mod tests {
     }
 
     #[tokio::test]
+    #[test_log::test]
     async fn test_update_from_scratch_populates_database() {
         let query_url = QUERY_URL.parse().unwrap();
-        let (env, _guard) = Env::test_auto_id().await;
+        let (env, _guard) = Env::auto_id_test().await;
         let txn = env.txn().await.unwrap();
 
         let result = update_from_scratch(&txn, &query_url).await.unwrap();

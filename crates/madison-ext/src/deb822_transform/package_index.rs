@@ -68,6 +68,7 @@ mod tests {
 
     #[test_case("Packages")]
     #[test_case("Sources")]
+    #[test_log::test]
     #[tokio::test]
     async fn test_len_and_contains(filename: &str) {
         unpack_data_file!(
@@ -86,7 +87,7 @@ mod tests {
             s.trim().into()
         };
 
-        println!("{result_string}");
+        log::info!("{result_string}");
 
         for package_name in package_names {
             assert!(result_string.contains(&package_name));

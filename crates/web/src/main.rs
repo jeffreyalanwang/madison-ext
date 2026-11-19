@@ -26,14 +26,32 @@ pub struct Cli {
 
 }
 
+fn init_logging() {
+    use tracing::level_filters::LevelFilter;
+    use tracing_subscriber::EnvFilter;
+
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::builder()
+            .with_default_directive(LevelFilter::INFO.into())
+            .from_env_lossy()
+        )
+        .with_writer(std::io::stderr)
+        .without_time()
+        .with_target(false)
+        .init()
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    init_logging();
+
     let Cli { cache_dir, bind_addr } = Cli::parse();
 
     let env = madison_ext::Env::init(cache_dir).await?;
 
     let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
-    println!("Listening on {}", bind_addr);
+    log::info!("Listening on {}", bind_addr);
 
     Ok(axum::serve(listener, routes::app(env)).await?)
 }
@@ -77,6 +95,7 @@ mod tests {
     static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::new());
 
     #[tokio::test]
+    #[test_log::test]
     async fn test() {
         let (addr, _guard) = set_up().await;
 
@@ -88,6 +107,6 @@ mod tests {
             .send().await.unwrap()
             .json().await.unwrap();
 
-        println!("{response:#?}");
+        log::info!("{response:#?}");
     }
 }

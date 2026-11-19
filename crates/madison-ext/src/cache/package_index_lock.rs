@@ -1,3 +1,4 @@
+use anyhow::Context;
 use futures::future::try_join_all;
 use nix::errno::Errno;
 use nix::fcntl::{AT_FDCWD, AtFlags};
@@ -78,16 +79,18 @@ async fn open_or_init_exclusive(path: impl AsRef<Path>, init: impl AsyncFnOnce(&
     let path = path.as_ref();
     
     if let Some(file) = open_with_read_lock(&path).await? {
+        log::info!("File already initialized at {}", path.display());
         return Ok(file);
     }
 
-    let path_buf = path.to_owned();
-    let mut tmp_file: tokio::fs::File = match spawn_blocking::<_, io::Result<_>>(move || {
-
+    let path_buf = path.to_owned();     // [PathBuf] so that we can move into the [spawn_blocking] instead of causing lifetime issues
+    let mut tmp_file: tokio::fs::File = match spawn_blocking::<_, anyhow::Result<_>>(move || {
         let file = std::fs::File::options()
             .write(true)
             .custom_flags(O_TMPFILE)
-            .open(&path_buf)?;
+            .open( // use our eventual parent dir, as required by Linux O_TMPFILE
+                path_buf.parent().context("Provided path should have a parent directory")?
+            )?;
 
         file.lock()?; // get write lock BEFORE linking to path
 
@@ -110,10 +113,14 @@ async fn open_or_init_exclusive(path: impl AsRef<Path>, init: impl AsyncFnOnce(&
     }.into();
 
     // Initialize with caller-provided lambda.
+    log::info!("Initializing file at destination path {}", path.display());
     trap_drop_future(
         || { let _ = std::fs::remove_file(path); },
-        || { init(&mut tmp_file) },
+        || { 
+            init(&mut tmp_file) 
+        },
     ).await?;
+    log::debug!("Initialized file at destination path {}", path.display());
 
     // Reopen with read-only (shared) lock, and return.
     drop(tmp_file);
@@ -152,11 +159,108 @@ pub(super) async fn open_or_fetch_package_index_caches(env: &impl env::PackageIn
         package_indexes.into_iter().map(async |file_ref| {
             let path = env.hash_to_path(&file_ref.hash);
             open_or_init_exclusive(path, async |file| {
-                let fetch = http::package_index_file::fetch(file_ref.url.clone()).await?;
+                let fetch = http::package_index_file::fetch(file_ref.url.clone()).await?;                
                 let mut processed = process_package_index(fetch).compat();
                 copy_buf(&mut processed, file).await?;
                 Ok(())
             }).await.map(|file| (file_ref, file))
         })
     ).await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::iter;
+    use tokio::io::AsyncReadExt;
+    use crate::cache::env::Env;
+    use super::*;
+
+    fn debian_package_index_refs() -> Vec<ReleaseFileRef> {
+        const URLS: &[&str] = &[
+            "https://deb.debian.org/debian/dists/stable/non-free-firmware/binary-arm64/Packages.xz",
+        ];
+
+        URLS.iter()
+        .enumerate()
+        .map(|(i, s)| {
+            ReleaseFileRef {
+                hash: format!("placeholder_hash_{i}"),
+                url: s.parse().unwrap(),
+            }
+        })
+        .collect()
+    }
+
+    fn any_release_file_refs() -> Vec<ReleaseFileRef> {
+        const FILE_URL: &str = "http://httpbun.com/get";
+
+        let mut i = 0;
+        iter::from_fn(move || {
+            let out = ReleaseFileRef {
+                hash: format!("placeholder_hash_{i}"),
+                url: FILE_URL.parse().unwrap(),
+            };
+            i += 1;
+            Some(out)
+        })
+        .take(1500)
+        .collect()
+    }
+
+    #[tokio::test]
+    #[test_log::test]
+    async fn test_open_or_fetch_package_index_caches_matches_metadata() {
+        let (env, _guard) = Env::auto_id_test().await;
+        let package_indexes = any_release_file_refs();
+        
+        // Execute
+        let opened_files = open_or_fetch_package_index_caches(&env, package_indexes.clone()).await.unwrap();
+
+        // Assert
+        assert_eq!(opened_files.len(), package_indexes.len());
+        for (expected_metadata, (opened_metadata, mut opened_file)) in package_indexes.into_iter().zip(opened_files) {
+            assert_eq!(expected_metadata, opened_metadata);
+
+            let _ = opened_file.read_to_string(&mut String::new()).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    #[test_log::test]
+    async fn test_open_or_fetch_package_index_caches_populates_file() {
+        let (env, _guard) = Env::auto_id_test().await;
+        let package_indexes = debian_package_index_refs();
+        
+        // Execute
+        let opened_files = open_or_fetch_package_index_caches(&env, package_indexes.clone()).await.unwrap();
+
+        // Assert
+        for (_opened_metadata, mut opened_file) in opened_files {
+            let mut file_contents = String::new();
+            opened_file.read_to_string(&mut file_contents).await.unwrap();
+            log::info!("{file_contents}");
+            assert!(file_contents.len() > 0);
+        }
+    }
+
+    #[tokio::test]
+    #[test_log::test]
+    async fn temp() {
+        
+        let (env, _guard) = Env::auto_id_test().await;
+        let package_indexes = asdf::release_file_refs();
+        
+        // Execute
+        let opened_files = open_or_fetch_package_index_caches(&env, package_indexes.clone()).await.unwrap();
+
+        // Assert
+        for (_opened_metadata, mut opened_file) in opened_files {
+            let mut file_contents = String::new();
+            opened_file.read_to_string(&mut file_contents).await.unwrap();
+            log::info!("{file_contents}");
+            assert!(file_contents.len() > 0);
+        }
+
+    }
+
 }

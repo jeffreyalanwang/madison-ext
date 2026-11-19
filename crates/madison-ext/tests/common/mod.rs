@@ -27,7 +27,7 @@ impl Drop for TestEnv {
 
 impl TestEnv {
     pub async fn set_up() -> TestEnv {
-        let (run_env, cache_guard) = madison_ext::Env::test_auto_id().await;
+        let (run_env, cache_guard) = madison_ext::Env::auto_id_test().await;
         TestEnv {
             run_env,
             cache_guard,

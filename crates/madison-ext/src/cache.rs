@@ -129,6 +129,8 @@ pub async fn get_updated_package_indexes(
     query_url: Url,
     filter_collection: impl Fn(&ReleaseFileRef) -> bool,
 ) -> anyhow::Result<Vec<OpenedPackageIndex>> {
+    use std::io::Write;
+
     loop {  
         let txn = env.txn().await?;
     
@@ -147,7 +149,7 @@ pub async fn get_updated_package_indexes(
         // fetch non-available cache files, open all of them,
         // and return.
         let out = open_or_fetch_package_index_caches(env, package_indexes).await?;
-        drop(txn);
+        drop(txn); // note: we should have made no writes at this point
         return Ok(out)
     }
 }
@@ -160,8 +162,9 @@ mod tests {
     const QUERY_URL: &str = "https://deb.debian.org/debian/dists/trixie/main/binary-amd64/";
 
     #[tokio::test]
+    #[test_log::test]
     async fn test_get_updated_package_indexes() {
-        let (env, _guard) = Env::test_auto_id().await;
+        let (env, _guard) = Env::auto_id_test().await;
         
         let result = get_updated_package_indexes(&env, QUERY_URL.parse().unwrap(), |_| true).await;
 

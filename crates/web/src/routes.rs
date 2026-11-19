@@ -24,7 +24,7 @@ async fn query(
     match madison_ext::run(&env, args).await {
         Ok(r) => Ok(Json(r)),
         Err(error) => {
-            println!("{:?}", error);
+            log::error!("{:?}", error);
             Err(StatusCode::INTERNAL_SERVER_ERROR)
         }
     }
@@ -37,6 +37,9 @@ async fn suggest(
 ) -> Result<Json<Vec<String>>, StatusCode> {
     match madison_ext::suggest::<true>(&env, args, suggest).await {
         Ok(r) => Ok(Json(r)),
-        Err(_) => Err(StatusCode::INTERNAL_SERVER_ERROR)
+        Err(error) => {
+            log::error!("{:?}", error);
+            Err(StatusCode::INTERNAL_SERVER_ERROR)
+        }
     }
 }

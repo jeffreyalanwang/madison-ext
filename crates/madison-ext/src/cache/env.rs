@@ -45,9 +45,9 @@ pub mod test_util {
             (this, CacheGuard(dir))
         }
 
-        pub async fn test_auto_id() -> (Self, CacheGuard) {
+        pub async fn auto_id_test() -> (Self, CacheGuard) {
             let test_id = test_id();
-            println!("Generated test ID: {test_id}");
+            log::info!("Generated test ID: {test_id}");
             Self::test(&test_id).await
         }
     }
@@ -56,8 +56,8 @@ pub mod test_util {
     impl Drop for CacheGuard {
         fn drop(&mut self) {
             match std::fs::remove_dir_all(&self.0) {
-                Ok(_) => println!("Removed temp test dir at {}", self.0.display()),
-                Err(err) => eprintln!("Failed to remove dir {}: {err:?}", self.0.display()),
+                Ok(_) => log::trace!("Removed temp test dir at {}", self.0.display()),
+                Err(err) => log::error!("Failed to remove dir {}: {err:?}", self.0.display()),
             }
         }
     }

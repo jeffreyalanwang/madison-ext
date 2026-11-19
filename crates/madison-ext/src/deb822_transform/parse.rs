@@ -138,6 +138,7 @@ mod tests {
     use test_fixtures::{data_file::file_to_async_lines, unpack_data_file};
 
     #[tokio::test]
+    #[test_log::test]
     async fn no_blank_keys_or_empty_values_for_valid_input() {
         unpack_data_file!(
             release_file_lines, "Release", file_to_async_lines;
@@ -146,7 +147,7 @@ mod tests {
         let document = parse_deb_822_lines(release_file_lines);
 
         let all_keys_populated = document
-            .inspect(|x| println!("{:#?}", x))
+            .inspect(|x| log::info!("{:#?}", x))
             .all(async |(k, v)| !k.is_empty() && match v {
                 Deb822Value::Str(string) =>
                     !string.is_empty(),

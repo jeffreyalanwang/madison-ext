@@ -28,6 +28,7 @@ fn package_name(package: &Deb822Item) -> String {
 }
 
 #[tokio::test]
+#[test_log::test]
 async fn default_args() {
     let test = TestEnv::set_up().await;
     
@@ -41,7 +42,7 @@ async fn default_args() {
     let result_packages = run(&test.run_env, args).await.unwrap();
 
     // Assert
-    println!("{result_packages:#?}");
+    log::info!("{result_packages:#?}");
     let result_packages_set: HashSet<_> = result_packages.iter().map(package_name).collect();
     
     todo!(r#"
@@ -51,6 +52,7 @@ async fn default_args() {
 
 /// A package-name filter restricts results to the matching stanza.
 #[tokio::test]
+#[test_log::test]
 async fn filters_by_package_name() {
     todo!();
     let test = TestEnv::set_up().await;
@@ -76,6 +78,7 @@ async fn filters_by_package_name() {
 /// A second `run` within the cache window reuses cached data: no further
 /// successful fetches occur, and the result is identical.
 #[tokio::test]
+#[test_log::test]
 async fn uses_cache_on_second_call() {
     todo!();
     // let test = TestEnv::set_up().await;

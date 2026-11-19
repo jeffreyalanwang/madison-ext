@@ -12,6 +12,7 @@ use madison_ext::package_filter::PackageFilter;
 /// After a `run` populates the cache, URL suggestions are served from it
 /// without any network access (`WITH_FETCH = false`).
 #[tokio::test]
+#[test_log::test]
 async fn suggest_url_from_cache() {
     unpack_data_file!(
         _file, "Packages";

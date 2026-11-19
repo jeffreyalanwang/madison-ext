@@ -42,3 +42,29 @@ pub async fn fetch(url: Url) -> anyhow::Result<impl AsyncRead + Send> {
     let decompressed = decompress_by_basename(&basename, buf_read);
     Ok(decompressed)
 }
+
+#[cfg(test)]
+mod tests {
+    use futures::AsyncReadExt as _;
+    use test_case::test_case;
+
+    const URL: &str = "https://deb.debian.org/debian/dists/stable/non-free-firmware/binary-arm64/Packages";
+
+    #[test_case(".gz" ; "gz compressed response")]
+    #[test_case(".xz" ; "xz compressed response")]
+    #[test_log::test]
+    #[tokio::test]
+    async fn test_fetch(extension: &str) {
+        let url = format!("{URL}{extension}").parse().unwrap();
+        let mut file = super::fetch(url).await.unwrap();
+
+        let mut v = Vec::new();
+        let _ = file.read_to_end(&mut v).await.unwrap();
+        let s = String::from_utf8(v).unwrap(); // asserts that it is valid UTF-8, so probably not still compressed
+
+        log::info!("{s}");
+        assert!(s.len() > 0);
+        assert!(s.contains("Package"));
+    }
+
+}

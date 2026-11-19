@@ -251,6 +251,7 @@ mod tests {
     use crate::cache::env::{Env, DbTrait};
 
     #[tokio::test]
+    #[test_log::test]
     async fn test_insert_repository_in_empty_db() {
         let test_id = chrono::Local::now().to_rfc3339();
         let (run_env, _cache_guard) = Env::test(&test_id).await;

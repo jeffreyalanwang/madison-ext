@@ -1,6 +1,8 @@
 //! Utilities for the top-level Release file of a suite
 //! (or the repository itself in flat repository format).
 
+use std::fmt;
+
 use crate::deb822_transform::parse::parse_deb_822_lines;
 use futures::Stream;
 use reqwest::Url;
@@ -15,10 +17,19 @@ use strip_release_file_basename::strip_release_file_basename;
 /// Used to keep track of `Packages`/`Sources` index files.
 ///
 /// See [ReleaseFileRef::from_entry].
-#[derive(Debug, Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ReleaseFileRef {
     pub hash: String,
     pub url: Url,
+}
+
+impl fmt::Debug for ReleaseFileRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ReleaseFileRef")
+        .field("hash", &self.hash)
+        .field("url", &self.url.as_str())
+        .finish()
+    }
 }
 
 impl ReleaseFileRef {
@@ -51,7 +62,6 @@ impl ReleaseFileRef {
             )
     }
 }
-
 
 /// Read the repository's top-level Release or InRelease file;
 /// extracts the full URLs and file hashes specified, using
@@ -92,6 +102,7 @@ mod tests {
     use test_fixtures::{data_file::file_to_async_lines, unpack_data_file};
 
     #[tokio::test]
+    #[test_log::test]
     async fn yields_any_values() {
         unpack_data_file!(
             inrelease_file_lines, "InRelease", file_to_async_lines;
@@ -103,11 +114,12 @@ mod tests {
             source_url,
         ).await.into_iter().collect();
 
-        println!("{:#?}", result);
+        log::info!("{result:#?}");
         assert!(!result.is_empty())
     }
 
     #[tokio::test]
+    #[test_log::test]
     async fn urls_processed_correctly() {
         unpack_data_file!(
             inrelease_file_lines, "InRelease", file_to_async_lines;
@@ -146,6 +158,7 @@ mod strip_inrelease_metadata {
         use test_fixtures::{data_file::file_to_async_lines, unpack_data_file};
 
         #[tokio::test]
+        #[test_log::test]
         async fn strips_gpg_data() {
             unpack_data_file!(
                 inrelease_file_lines, "InRelease", file_to_async_lines;
@@ -153,7 +166,7 @@ mod strip_inrelease_metadata {
             );
 
             let actual_count = strip_inrelease_metadata(inrelease_file_lines)
-                .inspect(|s| println!("{}", s))
+                .inspect(|s| log::info!("{s}"))
                 .count().await;
             assert_eq!(actual_count, message_line_count);
         }
@@ -193,6 +206,7 @@ mod select_first_checksums_item {
         use test_fixtures::{data_file::file_to_async_lines, unpack_data_file};
 
         #[tokio::test]
+        #[test_log::test]
         async fn finds_first_value() {
             unpack_data_file!(
                 document, "Release", |file| parse_deb_822_lines(file_to_async_lines(file));
@@ -203,7 +217,7 @@ mod select_first_checksums_item {
                 .await
                 .unwrap(); // empty vector if we couldn't find
 
-            println!("{:#?}", result);
+            log::info!("{result:#?}");
             assert!(!result.is_empty());
             for entry in result {
                 assert_eq!(entry.len(), 3);
@@ -275,6 +289,11 @@ mod select_package_index_files {
 
     /// Returns [None] if not a possible package index file.
     fn key_and_priority(url: &Url) -> Option<(&str, usize)> {
+        // Do not include e.g. "non-free-firmware/debian-installer/binary-s390x/Packages"
+        if url.path_segments()?.any(|segment| segment == "debian-installer") {
+            return None
+        }
+
         let basename = url.path_segments()?.next_back()?;
         let (priority, extension) = find_extension_priority(basename)?;
 
@@ -320,6 +339,7 @@ mod select_package_index_files {
         use test_fixtures::{data_file::file_to_lines, unpack_data_file};
 
         #[tokio::test]
+        #[test_log::test]
         async fn finds_and_prioritizes() {
             unpack_data_file!(
                 entries: Vec<Url>, "package_index_file_urls.txt", |file| {
@@ -331,7 +351,7 @@ mod select_package_index_files {
 
             let result = select_package_index_files(entries, |x| x);
             
-            for x in &result { println!("{}", x.as_str()) };
+            for x in &result { log::info!("{}", x.as_str()) };
 
             assert!(!result.is_empty());
             for item in &result {

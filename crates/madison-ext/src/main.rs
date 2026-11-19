@@ -1,14 +1,7 @@
 use std::path::PathBuf;
 
-#[tokio::main]
-async fn main() {
-    use clap::{ArgAction, ValueHint, arg};
-    use madison_ext::Env;
-    use madison_ext::collection_coords::CollectionFilter;
-    use madison_ext::package_filter::PackageFilter;
-    use madison_ext::run;
-
-    let arg_matches = clap::Command::new("run")
+fn get_cli_matches() -> ArgMatches {
+    clap::Command::new("run")
         .about("Inspect a Debian package archive and display metadata for packages therein.")
         .arg(
             clap::Arg::new("cache_dir")
@@ -39,11 +32,15 @@ async fn main() {
             .help("show info for binary children of source packages")
             .action(ArgAction::SetTrue)
         )
-        .get_matches();
+        .get_matches()
+}
 
-    let env = Env::init(arg_matches.get_one::<PathBuf>("cache_dir").unwrap()).await.unwrap();
+fn extract_cache_dir(cli_matches: &ArgMatches) -> PathBuf {
+    arg_matches.get_one::<PathBuf>("cache_dir").unwrap()
+}
 
-    let args = madison_ext::Args {
+fn extract_args(cli_matches: &ArgMatches) -> madison_ext::Args {
+    madison_ext::Args {
         url: arg_matches.get_one::<String>("url")
             .unwrap()
             .to_owned(),
@@ -66,9 +63,43 @@ async fn main() {
                 .unwrap()
                 .to_owned(),
         },
+    }
+}
+
+fn init_logging() {
+    use tracing::level_filters::LevelFilter;
+    use tracing_subscriber::EnvFilter;
+    
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::builder()
+            .with_default_directive(LevelFilter::INFO.into())
+            .from_env_lossy()
+        )
+        .with_writer(std::io::stderr)
+        .without_time()
+        .with_target(false)
+        .init()
+}
+
+#[tokio::main]
+async fn main() {
+    use clap::{ArgAction, ValueHint, arg};
+    use madison_ext::Env;
+    use madison_ext::collection_coords::CollectionFilter;
+    use madison_ext::package_filter::PackageFilter;
+    use madison_ext::run;
+
+    init_logging();
+
+    let arg_matches = get_cli_matches();
+    let env = {
+        let dir = extract_cache_dir(&arg_matches);
+        Env::init(dir).await.unwrap()
     };
+    let args = extract_args(&arg_matches);
 
     let results = run(&env, args).await;
 
-    println!("{:#?}", results);
+    println!("{results:#?}");
 }
