@@ -15,7 +15,7 @@ use crate::http;
 use crate::http::repository::RepositoryFetchData;
 use sea_orm::TransactionTrait;
 use sea_orm::prelude::*;
-use sea_orm::sea_query::Func;
+use sea_orm::sea_query::{BinOper, Func};
 use sea_orm::{
     ConnectionTrait, DatabaseTransaction, EntityTrait, ExprTrait, QueryFilter,
     QueryOrder,
@@ -28,17 +28,22 @@ use url::Url;
 fn repository_query<T>(stmt: T, query_url: &Url) -> T
 where
     T: QueryFilter + QueryOrder,
-{
+{    
     stmt.filter(
-        Expr::cust(r#"
-            "url" || "%"
-        "#)
-        .like(
-            query_url.join(DISTS_WITH_TRAILING_SLASH).unwrap()
-        ),
+        Expr::val(
+            query_url.join(DISTS_WITH_TRAILING_SLASH).unwrap().as_str()
+        ).binary(
+            BinOper::Like,
+            Expr::col(orm::repository::Column::Url).binary(
+                BinOper::Custom("||"),
+                "%", 
+            ),
+        )
     )
     .order_by_desc(
-        Func::char_length(Expr::col(orm::repository::Column::Url))
+        Func::char_length(
+            Expr::col(orm::repository::Column::Url)
+        )
     )
 }
 
@@ -227,8 +232,7 @@ mod tests {
         let (env, _guard) = Env::test_auto_id().await;
         let txn = env.txn().await.unwrap();
 
-        let result_0 = repository_query(orm::repository::Entity::load(), &query_url)
-            .with((orm::release::Entity, orm::package_index_ref::Entity))
+        let result_0 = repository_query(orm::repository::Entity::find(), &query_url)
             .one(&txn)
             .await.unwrap();
 
@@ -238,15 +242,30 @@ mod tests {
         let result_1 = update_from_scratch(&txn, &query_url).await.unwrap();
         assert!(result_1.is_none(), "{result_1:#?}");
 
+        // TODO remove these lines
+        txn.commit().await.unwrap();
+        let txn = env.txn().await.unwrap();
+
         // Check the cache is considered to be populated
-        let result_2 = 
-            repository_query(orm::repository::Entity::find(), &query_url)
-            // repository_query(orm::repository::Entity::load(), &query_url)
-            // .with((orm::release::Entity, orm::package_index_ref::Entity))
+        let result_2 = repository_query(orm::repository::Entity::find(), &query_url)
             .one(&txn)
             .await.unwrap();
 
         assert!(result_2.is_some());
     }
 
+    #[tokio::test]
+    async fn test_update_from_scratch_populates_database() {
+        let query_url = QUERY_URL.parse().unwrap();
+        let (env, _guard) = Env::test_auto_id().await;
+        let txn = env.txn().await.unwrap();
+
+        let result = update_from_scratch(&txn, &query_url).await.unwrap();
+        assert!(result.is_none(), "expected repository data to be fetched: {result:#?}");
+
+        // Assert that the database now contains data in each of the 3 tables.
+        assert!(orm::repository::Entity::find().one(&txn).await.unwrap().is_some());
+        assert!(orm::release::Entity::find().one(&txn).await.unwrap().is_some());
+        assert!(orm::package_index_ref::Entity::find().one(&txn).await.unwrap().is_some());
+    }
 }
