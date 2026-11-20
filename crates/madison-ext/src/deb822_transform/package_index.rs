@@ -16,8 +16,8 @@ fn should_take(line: &str) -> bool {
     || line.trim().is_empty()
 }
 
-/// Filter a package index into one that.
-pub fn process_package_index(
+/// Filter a package index into one that only contains the required data.
+pub fn minify(
     file: impl AsyncRead,
 ) -> impl AsyncBufRead {
     BufReader::new(file)
@@ -77,7 +77,7 @@ mod tests {
             package_names: Vec<String>;
         );
 
-        let result = process_package_index(file);
+        let result = minify(file);
 
         let result_string: String = {
             let mut s = String::new();

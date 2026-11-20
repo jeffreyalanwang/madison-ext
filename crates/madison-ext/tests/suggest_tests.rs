@@ -2,7 +2,7 @@
 mod common;
 
 use crate::common::{MockServerTestEnv, set_up};
-use madison_ext::{run, Args, SuggestibleField};
+use madison_ext::{run, Args};
 use madison_ext::suggest;
 use test_fixtures::unpack_data_file;
 use url::Url;

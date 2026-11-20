@@ -49,6 +49,7 @@ pub trait LinesStreamExt {
 }
 
 impl<T: TryStream<Ok = String, Error = io::Error>> LinesStreamExt for T {
+    #[inline]
     fn lines_reader(self) -> impl AsyncBufRead {
         StreamReader::new(
             LinesAsBytes::new(self)

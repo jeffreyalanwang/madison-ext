@@ -14,7 +14,7 @@ pub mod orm;
 pub mod package_index_lock;
 
 /// Max time the last web response from an external host can be reused.
-const MAX_CACHE_AGE: TimeDelta = TimeDelta::minutes(1);
+const MAX_CACHE_AGE: TimeDelta = TimeDelta::minutes(30);
 
 /// Query functions that use cache records even if they are too old,
 /// and optionally make no network requests at all.
@@ -129,8 +129,6 @@ pub async fn get_updated_package_indexes(
     query_url: Url,
     filter_collection: impl Fn(&ReleaseFileRef) -> bool,
 ) -> anyhow::Result<Vec<OpenedPackageIndex>> {
-    use std::io::Write;
-
     loop {  
         let txn = env.txn().await?;
     
@@ -161,14 +159,85 @@ mod tests {
 
     const QUERY_URL: &str = "https://deb.debian.org/debian/dists/trixie/main/binary-amd64/";
 
-    #[tokio::test]
+    /// Note: this test fetches all ~1600 package index files from
+    /// Debian's APT servers. So, it is run multithreaded to reduce
+    /// run time. Also note that on WSL under mirrored networking mode,
+    /// the ephemeral ports allocated to Linux may be exhausted; this can
+    /// be fixed by switching to NAT in WSL settings.
+    #[tokio::test(flavor = "multi_thread")]
     #[test_log::test]
     async fn test_get_updated_package_indexes() {
         let (env, _guard) = Env::auto_id_test().await;
         
-        let result = get_updated_package_indexes(&env, QUERY_URL.parse().unwrap(), |_| true).await;
+        let result = get_updated_package_indexes(
+            &env, 
+            QUERY_URL.parse().unwrap(), 
+            |_| true,
+        ).await;
 
         let _ = result.unwrap();
+    }
+
+    const EMPTY_XZ_CHECKSUM: &str = "0040f94d11d0039505328a90b2ff48968db873e9e7967307631bf40ef5679275";
+    const ONE_EMPTY_URL: &str = "https://deb.debian.org/debian/dists/oldoldstable-updates/contrib/binary-s390x/Packages.xz";
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[test_log::test]
+    async fn test_non_empty() {
+        let (env, _guard) = Env::auto_id_test().await;
+        
+        let result = get_updated_package_indexes(
+            &env, 
+            QUERY_URL.parse().unwrap(), 
+            |x| x.hash != EMPTY_XZ_CHECKSUM,
+        ).await;
+
+        let _ = result.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[test_log::test]
+    async fn test_only_empty() {
+        let (env, _guard) = Env::auto_id_test().await;
+        
+        let result = get_updated_package_indexes(
+            &env, 
+            QUERY_URL.parse().unwrap(), 
+            |x| x.hash == EMPTY_XZ_CHECKSUM,
+        ).await;
+        
+        let items = result.unwrap();
+        assert!(!items.is_empty(), "EMPTY_XZ_CHECKSUM did not match any items");
+    }
+    
+    #[tokio::test]
+    async fn test_only_empty_single() {
+        let (env, _guard) = Env::auto_id_test().await;
+        
+        let result = get_updated_package_indexes(
+            &env, 
+            QUERY_URL.parse().unwrap(), 
+            |x| {
+                x.url == ONE_EMPTY_URL.parse().unwrap()
+            },
+        ).await;
+
+        let items = result.unwrap();
+        assert_eq!(items.len(), 1, "EMPTY_URL should have matched one item");
+    }
+
+    #[tokio::test]
+    async fn test_no_filter_matches() {
+        let (env, _guard) = Env::auto_id_test().await;
+        
+        let result = get_updated_package_indexes(
+            &env, 
+            QUERY_URL.parse().unwrap(), 
+            |_| false,
+        ).await;
+
+        let items = result.unwrap();
+        assert!(items.is_empty(), "filter unexpectedly matched items");
     }
 
 }

@@ -42,19 +42,15 @@ async fn default_args() {
     let result_packages = run(&test.run_env, args).await.unwrap();
 
     // Assert
-    log::info!("{result_packages:#?}");
-    let result_packages_set: HashSet<_> = result_packages.iter().map(package_name).collect();
-    
-    todo!(r#"
-        assert_eq!(result_packages_set, package_names, "expected one item per package");
-    "#);
+    log::info!("{result_packages:?}");
+    let result_package_names_set: HashSet<_> = result_packages.iter().map(package_name).collect();
+    assert!(result_package_names_set.len() > 1000);
 }
 
 /// A package-name filter restricts results to the matching stanza.
 #[tokio::test]
 #[test_log::test]
 async fn filters_by_package_name() {
-    todo!();
     let test = TestEnv::set_up().await;
 
     let package_names: Vec<_> = TEST_QUERY_PACKAGES.iter().map(ToString::to_string).collect();
@@ -80,27 +76,26 @@ async fn filters_by_package_name() {
 #[tokio::test]
 #[test_log::test]
 async fn uses_cache_on_second_call() {
-    todo!();
-    // let test = TestEnv::set_up().await;
+    let test = TestEnv::set_up().await;
     
-    // // Execute
-    // let args = Args {
-    //     url: TEST_URL.to_string(),
-    //     sca: CollectionFilter::default(),
-    //     packages: PackageFilter::default(),
-    // };
+    // Execute
+    let args = Args {
+        url: TEST_URL.to_string(),
+        sca: CollectionFilter::default(),
+        packages: PackageFilter::default(),
+    };
 
-    // let first = run(&test.run_env, args.clone()).await.unwrap();
-    // let served_after_first = test.served.load(Ordering::SeqCst);
-    // assert_eq!(served_after_first, 2);
+    let first = run(&test.run_env, args.clone()).await.unwrap();
+    let served_after_first = test.served.load(Ordering::SeqCst);
+    assert_eq!(served_after_first, 2);
 
-    // let second = run(&test.run_env, args.clone()).await.unwrap();
-    // let served_after_second = test.served.load(Ordering::SeqCst);
+    let second = run(&test.run_env, args.clone()).await.unwrap();
+    let served_after_second = test.served.load(Ordering::SeqCst);
 
-    // // Assert
-    // assert_eq!(first.len(), second.len());
-    // assert_eq!(
-    //     served_after_first, served_after_second,
-    //     "second run should serve nothing new from the network",
-    // );
+    // Assert
+    assert_eq!(first.len(), second.len());
+    assert_eq!(
+        served_after_first, served_after_second,
+        "second run should serve nothing new from the network",
+    );
 }

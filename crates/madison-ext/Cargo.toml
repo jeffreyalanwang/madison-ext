@@ -37,6 +37,7 @@ short-id = { version = "0.5.0", optional = true }
 log = "0.4.35"
 tracing = { version = "0.1.44", features = ["log"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"], optional = true }
+uniflight = "0.9.0"
 
 [dev-dependencies]
 madison-ext = { path = ".", features = ["test-util"] }

@@ -37,7 +37,7 @@ pub mod test_util {
 
     impl Env {
         pub async fn test(test_id: &str) -> (Self, CacheGuard) {
-            let dir = format!("/tmp/madison-ext-web-tests/{}/", test_id).into();
+            let dir = format!("/tmp/madison-ext-test-envs/{}/", test_id).into();
             let _ = tokio::fs::remove_dir_all(&dir); // if no dir existed, still OK
 
             let this = Self::init(&dir).await.unwrap();

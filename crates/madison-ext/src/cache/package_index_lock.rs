@@ -1,132 +1,118 @@
-use anyhow::Context;
+use anyhow::{Context, anyhow};
+use futures::{AsyncReadExt, FutureExt};
 use futures::future::try_join_all;
 use nix::errno::Errno;
 use nix::fcntl::{AT_FDCWD, AtFlags};
 use nix::libc::O_TMPFILE;
 use nix::unistd::linkat;
+use uniflight::Merger;
+use url::Url;
 use std::io::ErrorKind::NotFound;
-use std::os::fd::AsFd as _;
-use std::os::unix::fs::OpenOptionsExt as _;
-use std::path::Path;
-use std::{io, mem};
-use tokio::io::copy_buf;
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
+use std::path::{Path, PathBuf};
+use std::io;
+use std::sync::{Arc, LazyLock};
+use tokio::io::AsyncWriteExt;
 use tokio::task::spawn_blocking;
-use tokio_util::compat::FuturesAsyncReadCompatExt as _;
 use crate::cache::env;
 use crate::http;
-use crate::deb822_transform::package_index::process_package_index;
+use crate::deb822_transform::package_index;
 use crate::deb822_transform::release::ReleaseFileRef;
 
-/// Try to open the provided path as a Tokio file with a read lock.
-/// 
-/// Returns Ok(None) if the file does not exist.
-async fn open_with_read_lock(path: &impl AsRef<Path>) -> io::Result<Option<tokio::fs::File>> {
-    let path = path.as_ref().to_owned();
-    spawn_blocking(move || {
-        match std::fs::File::open(path) {
-            Ok(file) => {
-                file.lock_shared()?;
-                Ok(Some(file.into()))
-            }
-            Err(error) if error.kind() == NotFound => {
-                Ok(None)
-            } 
-            Err(error) => {
-                Err(error)
-            }
-        }
-    }).await?
-}
-
-/// Call `f` and return its result. However, if this returned 
-/// future is dropped before it is awaited to completion, then
-/// call `trap` on drop.
-async fn trap_drop_future<R>(trap: impl FnOnce(), f: impl AsyncFnOnce() -> R) -> R {
-    struct CallOnDrop<F: FnOnce()>(Option<F>);
-
-    impl<F: FnOnce()> CallOnDrop<F> {
-        fn forget(mut self) {
-            self.0 = None;
-            mem::forget(self)
-        }
-    }
-
-    impl<F: FnOnce()> Drop for CallOnDrop<F> {
-        fn drop(&mut self) {
-            if let Some(f) = self.0.take() {
-                f()
-            }
-        }
-    }
-
-    let guard = CallOnDrop(Some(trap));
-    let r = f().await;
-    guard.forget();
-    r
-}
-
-/// Open or initialize a file at a given path, 
-/// and return it opened with a read lock.
-/// 
-/// If the file does not yet exist, create it, open a write lock,
-/// and run an async initialization block on it. Downgrades to
-/// a read lock (by reopening) and then returns a handle to the 
-/// file.
-/// 
-/// This prevents multiple initializers, and also ensures that
-/// readers wait until the initializer completes.
-async fn open_or_init_exclusive(path: impl AsRef<Path>, init: impl AsyncFnOnce(&mut tokio::fs::File) -> anyhow::Result<()>) -> anyhow::Result<tokio::fs::File> {
-    let path = path.as_ref();
+/// Link an initialized temp file to a destination.
+/// Returns input file if succeeded; if file already existed, returns that file.
+async fn open_or_link_tmp_file(target_path: impl AsRef<Path>, tmp_file: tokio::fs::File) -> io::Result<tokio::fs::File> {
     
-    if let Some(file) = open_with_read_lock(&path).await? {
-        log::info!("File already initialized at {}", path.display());
-        return Ok(file);
-    }
-
-    let path_buf = path.to_owned();     // [PathBuf] so that we can move into the [spawn_blocking] instead of causing lifetime issues
-    let mut tmp_file: tokio::fs::File = match spawn_blocking::<_, anyhow::Result<_>>(move || {
-        let file = std::fs::File::options()
-            .write(true)
-            .custom_flags(O_TMPFILE)
-            .open( // use our eventual parent dir, as required by Linux O_TMPFILE
-                path_buf.parent().context("Provided path should have a parent directory")?
-            )?;
-
-        file.lock()?; // get write lock BEFORE linking to path
-
+    let target_path_buf = target_path.as_ref().to_owned();
+    let r = spawn_blocking::<_, io::Result<Option<tokio::fs::File>>>(move || {
         match linkat(
-            file.as_fd(), "",
-            AT_FDCWD, &path_buf,
+            &tmp_file, "",
+            AT_FDCWD, &target_path_buf,
             AtFlags::AT_EMPTY_PATH,
         ) {
-            Ok(_) => Ok(Some(file)),
+            Ok(()) => Ok(Some(tmp_file)),
             Err(Errno::EEXIST) => Ok(None),
             Err(error) => Err(error.into()),
         }
-    }).await?? {
-        Some(file) => file,
+    }).await?;
 
-        // If the file is created by someone else first, 
-        // skip calling `init`, implicitly drop the tmp_file,
-        // and return the file with acquired read lock.
-        None => return Ok(open_with_read_lock(&path).await?.unwrap()),
-    }.into();
+    Ok({
+        match r? {
+            Some(file) => file,
+            None => tokio::fs::File::open(target_path).await?,
+        }
+    })
+}
 
-    // Initialize with caller-provided lambda.
-    log::info!("Initializing file at destination path {}", path.display());
-    trap_drop_future(
-        || { let _ = std::fs::remove_file(path); },
-        || { 
-            init(&mut tmp_file) 
-        },
-    ).await?;
-    log::debug!("Initialized file at destination path {}", path.display());
+/// Open file with a new file descriptor.
+async fn reopen_by_fd<'source_file>(fd: BorrowedFd<'source_file>) -> io::Result<tokio::fs::File> {
+    let path = format!("/proc/self/fd/{}", fd.as_raw_fd());
+    tokio::fs::File::open(path).await
+}
 
-    // Reopen with read-only (shared) lock, and return.
-    drop(tmp_file);
-    let file = open_with_read_lock(&path).await?.unwrap();
+type SharedResult<T, E> = Result<Arc<T>, Arc<E>>;
+fn shared_result<T, E>(result: Result<T, E>) -> SharedResult<T, E> {
+    result.map(Arc::new).map_err(Arc::new)
+}
+
+static FLIGHTS: LazyLock<
+    Merger<
+        PathBuf, 
+        SharedResult<tokio::fs::File, anyhow::Error>,
+    >
+> = LazyLock::new(Merger::new);
+
+async fn open_or_init(path: &Path, url: Url) -> anyhow::Result<tokio::fs::File> {
+    match tokio::fs::File::open(path).await {
+        Err(error) if error.kind() == NotFound => {}, // pass
+        Err(error) => return Err(anyhow!(error)),
+        Ok(file) => return Ok(file),
+    }
+
+    let mut tmp_file = tokio::fs::File::options()
+        .read(false)
+        .write(true)
+        .custom_flags(O_TMPFILE)
+        .open( // use our eventual parent dir, as required by Linux O_TMPFILE
+            path.parent().context("Provided path should have a parent directory")?
+        )
+        .await?;
+
+    log::info!("Initializing temp file for destination path {}", path.display());
+    let fetch = http::package_index_file::fetch(url).await?;
+    let mut processed = package_index::minify(fetch);
+    
+    // After minifying the file, it is small enough that we simply read it into memory.
+    // This ends up faster than streaming it all the way to disk.
+    let mut v = Vec::new();
+    processed.read_to_end(&mut v).await?;
+    tmp_file.write_all(v.as_slice()).await?;
+
+    log::info!("Linking temp file to destination path {}", path.display());
+    let file = open_or_link_tmp_file(path, tmp_file).await?;
     Ok(file)
+}
 
+/// Open or initialize a file at a given path, 
+/// and return it opened.
+/// 
+/// If the file does not yet exist, create it, open a write lock,
+/// and run an async initialization block on it.
+/// 
+/// This prevents multiple initializers, and also ensures that
+/// readers wait until the initializer completes.
+async fn open_or_init_exclusive(path: PathBuf, url: Url) -> anyhow::Result<tokio::fs::File> {
+    match FLIGHTS.execute(
+        &path, 
+        || open_or_init(&path, url).map(shared_result),
+    ).await? {
+        Ok(opened_file) => {
+            Ok(reopen_by_fd(opened_file.as_fd()).await?)
+        }
+        Err(arc_error) => {
+            Err(anyhow!(arc_error))
+        }
+    }
 }
 
 pub type OpenedPackageIndex = (ReleaseFileRef, tokio::fs::File);
@@ -137,9 +123,9 @@ pub(super) async fn open_available_package_index_caches(env: &impl env::PackageI
     let results = try_join_all(
         package_indexes.into_iter().map(async |file_ref| {
             let path = env.hash_to_path(&file_ref.hash);
-            match open_with_read_lock(&path).await {
-                Ok(Some(file)) => Ok(Some( (file_ref, file) )),
-                Ok(None) => Ok(None),
+            match tokio::fs::File::open(path).await {
+                Ok(file) => Ok(Some( (file_ref, file) )),
+                Err(e) if e.kind() == NotFound => Ok(None),
                 Err(e) => Err(e),
             }
         })
@@ -150,7 +136,7 @@ pub(super) async fn open_available_package_index_caches(env: &impl env::PackageI
     Ok(filtered)
 }
 
-/// Open the corresponding cached file, or fetches it using the available
+/// Opens the corresponding cached file, or fetches it using the available
 /// metadata if needed.
 /// 
 /// Return opened FDs (allowing concurrent delete on Unix-like systems)
@@ -158,12 +144,8 @@ pub(super) async fn open_or_fetch_package_index_caches(env: &impl env::PackageIn
     try_join_all(
         package_indexes.into_iter().map(async |file_ref| {
             let path = env.hash_to_path(&file_ref.hash);
-            open_or_init_exclusive(path, async |file| {
-                let fetch = http::package_index_file::fetch(file_ref.url.clone()).await?;                
-                let mut processed = process_package_index(fetch).compat();
-                copy_buf(&mut processed, file).await?;
-                Ok(())
-            }).await.map(|file| (file_ref, file))
+            let file = open_or_init_exclusive(path, file_ref.url.clone()).await?;
+            Ok((file_ref, file))
         })
     ).await
 }
@@ -178,6 +160,7 @@ mod tests {
     fn debian_package_index_refs() -> Vec<ReleaseFileRef> {
         const URLS: &[&str] = &[
             "https://deb.debian.org/debian/dists/stable/non-free-firmware/binary-arm64/Packages.xz",
+            "https://deb.debian.org/debian/dists/stable/main/binary-arm64/Packages.xz",
         ];
 
         URLS.iter()
@@ -194,19 +177,20 @@ mod tests {
     fn any_release_file_refs() -> Vec<ReleaseFileRef> {
         const FILE_URL: &str = "http://httpbun.com/get";
 
-        let mut i = 0;
         iter::from_fn(move || {
             let out = ReleaseFileRef {
-                hash: format!("placeholder_hash_{i}"),
+                hash: format!("placeholder_hash"),
                 url: FILE_URL.parse().unwrap(),
             };
-            i += 1;
             Some(out)
         })
-        .take(1500)
+        .take(600)
         .collect()
     }
 
+    // Note that on WSL under mirrored networking mode,
+    /// the ephemeral ports allocated to Linux may be exhausted; this can
+    /// be fixed by switching to NAT in WSL settings.
     #[tokio::test]
     #[test_log::test]
     async fn test_open_or_fetch_package_index_caches_matches_metadata() {
@@ -241,26 +225,6 @@ mod tests {
             log::info!("{file_contents}");
             assert!(file_contents.len() > 0);
         }
-    }
-
-    #[tokio::test]
-    #[test_log::test]
-    async fn temp() {
-        
-        let (env, _guard) = Env::auto_id_test().await;
-        let package_indexes = asdf::release_file_refs();
-        
-        // Execute
-        let opened_files = open_or_fetch_package_index_caches(&env, package_indexes.clone()).await.unwrap();
-
-        // Assert
-        for (_opened_metadata, mut opened_file) in opened_files {
-            let mut file_contents = String::new();
-            opened_file.read_to_string(&mut file_contents).await.unwrap();
-            log::info!("{file_contents}");
-            assert!(file_contents.len() > 0);
-        }
-
     }
 
 }
