@@ -183,7 +183,7 @@ mod tests {
         assert!(results.len() > 1000, "Only got {} results", results.len())
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     #[test_log::test]
     async fn test_filtered_non_empty() {
         let (env, _guard) = Env::auto_id_test().await;

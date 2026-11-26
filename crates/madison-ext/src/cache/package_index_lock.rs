@@ -88,7 +88,7 @@ async fn open_or_init(path: &Path, url: Url) -> anyhow::Result<tokio::fs::File> 
     processed.read_to_end(&mut v).await?;
     tmp_file.write_all(v.as_slice()).await?;
 
-    log::info!("Linking temp file to destination path {}", path.display());
+    log::info!("Moving temp file to destination path {}", path.display());
     let file = open_or_link_tmp_file(path, tmp_file).await?;
     Ok(file)
 }
@@ -123,7 +123,7 @@ pub(super) async fn open_available_package_index_caches(env: &impl env::PackageI
     let results = try_join_all(
         package_indexes.into_iter().map(async |file_ref| {
             let path = env.hash_to_path(&file_ref.hash);
-            match tokio::fs::File::open(path).await {
+            match tokio::spawn(tokio::fs::File::open(path)).await? {
                 Ok(file) => Ok(Some( (file_ref, file) )),
                 Err(e) if e.kind() == NotFound => Ok(None),
                 Err(e) => Err(e),
@@ -144,7 +144,10 @@ pub(super) async fn open_or_fetch_package_index_caches(env: &impl env::PackageIn
     try_join_all(
         package_indexes.into_iter().map(async |file_ref| {
             let path = env.hash_to_path(&file_ref.hash);
-            let file = open_or_init_exclusive(path, file_ref.url.clone()).await?;
+            let file = tokio::spawn(open_or_init_exclusive(
+                path, 
+                file_ref.url.clone(),
+            )).await??;
             Ok((file_ref, file))
         })
     ).await

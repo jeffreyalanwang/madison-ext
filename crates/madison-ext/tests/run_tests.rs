@@ -8,7 +8,7 @@
 
 mod common;
 
-use crate::common::{BasicTestEnv, LocalMirrorTestEnv, TEST_QUERY_PACKAGES, TEST_URL};
+use crate::common::{LocalMirrorTestEnv, TEST_QUERY_PACKAGES, TEST_URL};
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
 use madison_ext::{Args, Deb822Item, Deb822Value, run};
@@ -28,7 +28,7 @@ fn package_name(package: &Deb822Item) -> String {
     }).unwrap().to_string()
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 #[test_log::test]
 async fn default_args() {
     let test = LocalMirrorTestEnv::set_up().await;
@@ -43,12 +43,11 @@ async fn default_args() {
     let result_packages = run(&test.run_env, args).await.unwrap();
 
     // Assert
-    log::info!("{result_packages:?}");
     let result_package_names_set: HashSet<_> = result_packages.iter().map(package_name).collect();
     assert!(result_package_names_set.len() > 1000);
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 #[test_log::test]
 async fn filters_by_sca() {
     let test = LocalMirrorTestEnv::set_up().await;
@@ -75,7 +74,7 @@ async fn filters_by_sca() {
 }
 
 /// A package-name filter restricts results to the matching stanza.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 #[test_log::test]
 async fn filters_by_package_name() {
     let test = LocalMirrorTestEnv::set_up().await;
@@ -100,7 +99,7 @@ async fn filters_by_package_name() {
 
 /// A second `run` within the cache window reuses cached data: no further
 /// successful fetches occur, and the result is identical.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 #[test_log::test]
 async fn uses_cache_on_second_call() {
     let test = LocalMirrorTestEnv::set_up().await;

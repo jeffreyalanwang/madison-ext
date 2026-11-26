@@ -1,5 +1,6 @@
 use anyhow::Context;
 use futures::TryStreamExt;
+use log::LevelFilter;
 use sea_orm::{DatabaseConnection, DatabaseTransaction, DbErr, TransactionTrait};
 use std::future;
 use std::io;
@@ -56,7 +57,7 @@ pub mod test_util {
     impl Drop for CacheGuard {
         fn drop(&mut self) {
             match std::fs::remove_dir_all(&self.0) {
-                Ok(_) => log::trace!("Removed temp test dir at {}", self.0.display()),
+                Ok(_) => log::info!("Removed temp test dir at {}", self.0.display()),
                 Err(err) => log::error!("Failed to remove dir {}: {err:?}", self.0.display()),
             }
         }
@@ -84,10 +85,11 @@ async fn connect_db(parent_dir: &Path) -> Result<DatabaseConnection, DbErr> {
     );
 
     let mut opts = ConnectOptions::new(connection_url);
-
-    opts.map_sqlx_sqlite_opts(|sqlite_opts| sqlite_opts
-        .journal_mode(SqliteJournalMode::Memory) // just caching purposes
-    );
+    opts
+        .map_sqlx_sqlite_opts(|sqlite_opts| sqlite_opts
+            .journal_mode(SqliteJournalMode::Memory) // just caching purposes
+        )
+        .sqlx_logging_level(LevelFilter::Trace);
 
     let db = Database::connect(opts).await?;
 

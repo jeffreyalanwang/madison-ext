@@ -28,7 +28,7 @@ pub fn filter_select_first(input: TokenStream) -> TokenStream {
     }
     let values: Vec<_> = values.into_iter().collect();
 
-    quote! {{
+    quote!{{
         let mut futs = futures::stream::FuturesOrdered::<Pin<Box<dyn Future<Output = _ > + Send>>>::default();
         #( futs.push_back(Box::pin(#values)); )*
         futures::stream::StreamExt::filter_map(futs, std::future::ready).next().await

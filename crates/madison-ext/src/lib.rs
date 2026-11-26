@@ -1,7 +1,7 @@
 use anyhow::ensure;
 use futures::future::try_join_all;
 use reqwest::IntoUrl;
-use std::{slice, vec};
+use std::{slice, sync::Arc, vec};
 use url::Url;
 
 use collection_coords::{CollectionFilter, collection_info};
@@ -400,8 +400,15 @@ pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result
     let mut files = get_updated_package_indexes(env, url, |x| sca.matches(x)).await?;
     files.sort_by_key(|(package_index, _file)| sort_key(package_index));
 
-    let filtered_packages = try_join_all(files.into_iter().map(|(_file_ref, file)| {
-        read_and_filter_file(file, |x| Some(x).filter(|x| packages.matches(x)))
+    let packages = Arc::new(packages);
+    let filtered_packages = try_join_all(files.into_iter().map(async |(file_ref, file)| {
+        let packages = packages.clone();
+        let flat_map = move |x| Some(x).filter(|x| packages.matches(x));
+
+        log::info!("Processing file {}", file_ref.hash);
+        let out = tokio::spawn(read_and_filter_file(file, flat_map)).await?;
+        log::info!("Done processing file {}", file_ref.hash);
+        out
     }))
     .await?
     .into_iter()
@@ -447,8 +454,17 @@ pub async fn suggest<const WITH_FETCH: bool>(
                 no_update::get_package_indexes::<WITH_FETCH>(env, url, |x| sca.matches(x)).await?;
             files.sort_by_key(|(package_index, _file)| sort_key(package_index));
 
-            let package_names = try_join_all(files.into_iter().map(|(_file_ref, file)| {
-                read_and_filter_file(file, |x| packages.autocomplete_matches(x, &partial_input))
+            let packages = Arc::new(packages);
+            let partial_input = Arc::new(partial_input);
+            let package_names = try_join_all(files.into_iter().map(async |(file_ref, file)| {
+                let packages = packages.clone();
+                let partial_input = partial_input.clone();
+                let flat_map = move |x| packages.autocomplete_matches(x, partial_input.as_ref());
+                
+                log::info!("Processing file {}", file_ref.hash);
+                let out = tokio::spawn(read_and_filter_file(file, flat_map)).await?;
+                log::info!("Done processing file {}", file_ref.hash);
+                out
             }))
             .await?
             .into_iter()
