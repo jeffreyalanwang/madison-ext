@@ -1,0 +1,7 @@
+Archive: oldoldstable
+Origin: Debian
+Label: Debian
+Version: 11.11
+Acquire-By-Hash: yes
+Component: main
+Architecture: amd64

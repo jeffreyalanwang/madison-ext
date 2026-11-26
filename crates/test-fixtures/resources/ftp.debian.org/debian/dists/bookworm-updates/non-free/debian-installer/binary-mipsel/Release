@@ -1,0 +1,7 @@
+Archive: oldstable-updates
+Origin: Debian
+Label: Debian
+Version: 12-updates
+Acquire-By-Hash: yes
+Component: non-free
+Architecture: mipsel

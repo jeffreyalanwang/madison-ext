@@ -244,10 +244,6 @@ mod tests {
         let result_1 = update_from_scratch(&txn, &query_url).await.unwrap();
         assert!(result_1.is_none(), "{result_1:#?}");
 
-        // TODO remove these lines
-        txn.commit().await.unwrap();
-        let txn = env.txn().await.unwrap();
-
         // Check the cache is considered to be populated
         let result_2 = repository_query(orm::repository::Entity::find(), &query_url)
             .one(&txn)

@@ -1,0 +1,8 @@
+Archive: testing-backports
+Origin: Debian Backports
+Label: Debian Backports
+NotAutomatic: yes
+ButAutomaticUpgrades: yes
+Acquire-By-Hash: yes
+Component: contrib
+Architecture: riscv64

@@ -100,7 +100,7 @@ pub mod collection_coords {
     use crate::{consts::DISTS, deb822_transform::release::ReleaseFileRef};
     use std::{array, iter::zip};
 
-    #[derive(Debug, Clone, Default)]
+    #[derive(Debug, Clone, Default, PartialEq, Eq)]
     pub struct CollectionCoords<T = String> {
         pub suite: T,
         pub component: T,
@@ -157,16 +157,17 @@ pub mod collection_coords {
     /// Returns [None] if the provided ref does not point to specific
     /// collection in a structured APT repository.
     pub fn collection_info(package_index_file: &ReleaseFileRef) -> Option<CollectionCoords<&str>> {
-        let mut out: CollectionCoords<_> = package_index_file
+        let vec: Vec<_> = package_index_file
             .url
-            .path_segments()
-            .unwrap()
+                .path_segments()
+                .unwrap()
             .filter(|s| !s.is_empty())
-            .skip_while(|&path_segment| path_segment != DISTS)
-            .skip(1)
-            .collect::<Vec<_>>()
-            .try_into()
-            .ok()?;
+                .skip_while(|&path_segment| path_segment != DISTS)
+                .skip(1)
+            .take(3)
+            .collect();
+
+        let mut out: CollectionCoords<_> = vec.try_into().ok()?;
         out.architecture = out
             .architecture
             .strip_prefix("binary-")
@@ -246,6 +247,44 @@ pub mod collection_coords {
                 }
                 Architecture(_) => None,
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn test_collection_info() {
+            let candidate = ReleaseFileRef {
+                hash: "203e1451a4c2e0edf3646a5da3cec2d8".to_string(),
+                url: "http://127.0.0.1:45537/debian/dists/stable/main/binary-amd64/Packages.xz".parse().unwrap(),
+            };
+
+            let result = collection_info(&candidate);
+            println!("{:#?}", result);
+
+            let result = result.unwrap();
+            assert_eq!(result, CollectionCoords { 
+                suite: "stable", 
+                component: "main", 
+                architecture: "amd64",
+            });      
+        }
+        
+        #[test]
+        fn test_filter_match() {
+            let filter = CollectionFilter { 
+                suite: vec!["stable".to_string()], 
+                component: vec!["main".to_string()], 
+                architecture: vec!["amd64".to_string()],
+            };
+            let candidate = ReleaseFileRef {
+                hash: "203e1451a4c2e0edf3646a5da3cec2d8".to_string(),
+                url: "http://127.0.0.1:45537/debian/dists/stable/main/binary-amd64/Packages.xz".parse().unwrap(),
+            };
+
+            assert!(filter.matches(&candidate));
         }
     }
 }

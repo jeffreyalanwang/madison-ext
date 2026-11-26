@@ -7,6 +7,10 @@ edition = "2024"
 name = "madison-ext"
 required-features = ["bin-deps"]
 
+[[test]]
+name = "suggest_tests"
+required-features = ["suggest"]
+
 [features]
 bin-deps = ["dep:clap", "dep:tracing-subscriber"]
 suggest = []

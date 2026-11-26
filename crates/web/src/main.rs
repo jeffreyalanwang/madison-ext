@@ -94,7 +94,7 @@ mod tests {
 
     static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::new());
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread")]
     #[test_log::test]
     async fn test() {
         let (addr, _guard) = set_up().await;

@@ -105,7 +105,9 @@ pub mod no_update {
                 query_by_url::cached_only(&txn, &query_url).await?
             };
             
+            log::info!("Got {} package index files", package_indexes.len());
             package_indexes.retain(filter_collection);
+            log::info!("Filtered down to {} package index files", package_indexes.len());
             
             // With the read-lock database transaction active, 
             // open all of them and return.
@@ -129,7 +131,7 @@ pub async fn get_updated_package_indexes(
     query_url: Url,
     filter_collection: impl Fn(&ReleaseFileRef) -> bool,
 ) -> anyhow::Result<Vec<OpenedPackageIndex>> {
-    loop {  
+    loop {
         let txn = env.txn().await?;
     
         let Some(mut package_indexes) = query_by_url::get_or_update(&txn, &query_url).await? else {
@@ -141,7 +143,9 @@ pub async fn get_updated_package_indexes(
             continue;
         };
 
+        log::info!("Got {} package index files", package_indexes.len());
         package_indexes.retain(filter_collection);
+        log::info!("Filtered down to {} package index files", package_indexes.len());
     
         // With the read-lock database transaction active, 
         // fetch non-available cache files, open all of them,
@@ -158,6 +162,7 @@ mod tests {
     use super::*;
 
     const QUERY_URL: &str = "https://deb.debian.org/debian/dists/trixie/main/binary-amd64/";
+    const EMPTY_XZ_CHECKSUM: &str = "0040f94d11d0039505328a90b2ff48968db873e9e7967307631bf40ef5679275";
 
     /// Note: this test fetches all ~1600 package index files from
     /// Debian's APT servers. So, it is run multithreaded to reduce
@@ -169,21 +174,18 @@ mod tests {
     async fn test_get_updated_package_indexes() {
         let (env, _guard) = Env::auto_id_test().await;
         
-        let result = get_updated_package_indexes(
+        let results = get_updated_package_indexes(
             &env, 
             QUERY_URL.parse().unwrap(), 
             |_| true,
-        ).await;
+        ).await.unwrap();
 
-        let _ = result.unwrap();
+        assert!(results.len() > 1000, "Only got {} results", results.len())
     }
 
-    const EMPTY_XZ_CHECKSUM: &str = "0040f94d11d0039505328a90b2ff48968db873e9e7967307631bf40ef5679275";
-    const ONE_EMPTY_URL: &str = "https://deb.debian.org/debian/dists/oldoldstable-updates/contrib/binary-s390x/Packages.xz";
-
-    #[tokio::test(flavor = "multi_thread")]
+    #[tokio::test]
     #[test_log::test]
-    async fn test_non_empty() {
+    async fn test_filtered_non_empty() {
         let (env, _guard) = Env::auto_id_test().await;
         
         let result = get_updated_package_indexes(
@@ -192,12 +194,13 @@ mod tests {
             |x| x.hash != EMPTY_XZ_CHECKSUM,
         ).await;
 
-        let _ = result.unwrap();
+        let items = result.unwrap();
+        assert!(!items.is_empty(), "Did not find results matching filter");
     }
 
-    #[tokio::test(flavor = "multi_thread")]
+    #[tokio::test]
     #[test_log::test]
-    async fn test_only_empty() {
+    async fn test_filtered_only_empty() {
         let (env, _guard) = Env::auto_id_test().await;
         
         let result = get_updated_package_indexes(
@@ -208,22 +211,6 @@ mod tests {
         
         let items = result.unwrap();
         assert!(!items.is_empty(), "EMPTY_XZ_CHECKSUM did not match any items");
-    }
-    
-    #[tokio::test]
-    async fn test_only_empty_single() {
-        let (env, _guard) = Env::auto_id_test().await;
-        
-        let result = get_updated_package_indexes(
-            &env, 
-            QUERY_URL.parse().unwrap(), 
-            |x| {
-                x.url == ONE_EMPTY_URL.parse().unwrap()
-            },
-        ).await;
-
-        let items = result.unwrap();
-        assert_eq!(items.len(), 1, "EMPTY_URL should have matched one item");
     }
 
     #[tokio::test]

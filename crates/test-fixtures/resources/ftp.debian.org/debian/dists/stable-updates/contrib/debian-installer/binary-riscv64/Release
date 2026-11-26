@@ -1,0 +1,7 @@
+Archive: stable-updates
+Origin: Debian
+Label: Debian
+Version: 13-updates
+Acquire-By-Hash: yes
+Component: contrib
+Architecture: riscv64

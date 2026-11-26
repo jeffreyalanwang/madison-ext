@@ -10,3 +10,6 @@ serde-value = "0.7.0"
 axum = { version = "0.8.9", features = ["tokio"] }
 tokio = { version = "1.54.0", features = ["net"] }
 url = "2.5.8"
+tokio-util = { version = "0.7.20", features = ["io"] }
+log = "0.4.35"
+tracing = { version = "0.1.44", features = ["log"] }

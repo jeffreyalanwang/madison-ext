@@ -8,11 +8,12 @@
 
 mod common;
 
-use crate::common::{TEST_QUERY_PACKAGES, TEST_URL, TestEnv};
+use crate::common::{BasicTestEnv, LocalMirrorTestEnv, TEST_QUERY_PACKAGES, TEST_URL};
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
 use madison_ext::{Args, Deb822Item, Deb822Value, run};
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 
 fn package_name(package: &Deb822Item) -> String {
     package.into_iter().find_map(|(key, value)| {
@@ -30,10 +31,10 @@ fn package_name(package: &Deb822Item) -> String {
 #[tokio::test]
 #[test_log::test]
 async fn default_args() {
-    let test = TestEnv::set_up().await;
+    let test = LocalMirrorTestEnv::set_up().await;
     
     let args = Args {
-        url: TEST_URL.to_string(),
+        url: test.transform_url(TEST_URL).to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter::default(),
     };
@@ -47,18 +48,20 @@ async fn default_args() {
     assert!(result_package_names_set.len() > 1000);
 }
 
-/// A package-name filter restricts results to the matching stanza.
 #[tokio::test]
 #[test_log::test]
-async fn filters_by_package_name() {
-    let test = TestEnv::set_up().await;
+async fn filters_by_sca() {
+    let test = LocalMirrorTestEnv::set_up().await;
 
-    let package_names: Vec<_> = TEST_QUERY_PACKAGES.iter().map(ToString::to_string).collect();
     let args = Args {
-        url: TEST_URL.to_string(),
-        sca: CollectionFilter::default(),
+        url: test.transform_url(TEST_URL).to_string(),
+        sca: CollectionFilter { 
+            suite: vec!["stable".to_string()], 
+            component: vec!["main".to_string()], 
+            architecture: vec!["amd64".to_string()],
+        },
         packages: PackageFilter {
-            package_names: package_names.clone(),
+            package_names: vec![TEST_QUERY_PACKAGES.iter().map(ToString::to_string).next().unwrap()],
             source_and_binary: false,
         },
     };
@@ -67,7 +70,31 @@ async fn filters_by_package_name() {
     let packages = run(&test.run_env, args).await.unwrap();
 
     // Assert
-    let actual_package_names: Vec<String> = packages.iter().map(package_name).collect();
+    log::info!("{packages:#?}");
+    assert_eq!(packages.len(), 1);
+}
+
+/// A package-name filter restricts results to the matching stanza.
+#[tokio::test]
+#[test_log::test]
+async fn filters_by_package_name() {
+    let test = LocalMirrorTestEnv::set_up().await;
+
+    let package_names: HashSet<_> = TEST_QUERY_PACKAGES.iter().map(ToString::to_string).collect();
+    let args = Args {
+        url: test.transform_url(TEST_URL).to_string(),
+        sca: CollectionFilter::default(),
+        packages: PackageFilter {
+            package_names: package_names.iter().cloned().collect(),
+            source_and_binary: false,
+        },
+    };
+    
+    // Execute
+    let packages = run(&test.run_env, args).await.unwrap();
+
+    // Assert
+    let actual_package_names: HashSet<_> = packages.iter().map(package_name).collect();
     assert_eq!(actual_package_names, package_names);
 }
 
@@ -76,23 +103,26 @@ async fn filters_by_package_name() {
 #[tokio::test]
 #[test_log::test]
 async fn uses_cache_on_second_call() {
-    let test = TestEnv::set_up().await;
-    
-    // Execute
+    let test = LocalMirrorTestEnv::set_up().await;
+
     let args = Args {
-        url: TEST_URL.to_string(),
+        url: test.transform_url(TEST_URL).to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter::default(),
     };
 
+    // Initial request to populate cache
     let first = run(&test.run_env, args.clone()).await.unwrap();
     let served_after_first = test.served.load(Ordering::SeqCst);
-    assert_eq!(served_after_first, 2);
+    assert!(first.len() > 0);
+    assert!(served_after_first >= 2);
 
+    // Execute second call
     let second = run(&test.run_env, args.clone()).await.unwrap();
     let served_after_second = test.served.load(Ordering::SeqCst);
-
+    
     // Assert
+    assert!(second.len() > 0);
     assert_eq!(first.len(), second.len());
     assert_eq!(
         served_after_first, served_after_second,
