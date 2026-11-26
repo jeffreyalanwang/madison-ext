@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::{collections::HashMap, fs::File};
 
 /// Read a file and/or header data from `/tests/resources`.
-pub fn data_file<'a>(filename: &str) -> Result<(HashMap<String, Value>, impl Read), Box<dyn std::error::Error>> {
+pub fn data_file(filename: &str) -> Result<(HashMap<String, Value>, impl Read), Box<dyn std::error::Error>> {
     let file_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("resources")
         .join(filename);

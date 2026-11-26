@@ -1,4 +1,4 @@
-use crate::{Deb822Entry, Deb822Item, Deb822Value};
+use crate::{Deb822Entry, Deb822Document, Deb822Value};
 use futures::stream::FusedStream;
 use futures::{Stream, StreamExt as _};
 use pin_project::pin_project;
@@ -115,7 +115,7 @@ impl<St: FusedStream<Item = String>> Stream for Deb822DocumentStream<St> {
 /// Reads `file` as a single Deb822 entry.
 /// # Arguments
 /// * file: A Stream of lines.
-pub fn parse_deb_822_lines(
+pub fn parse_lines(
     item: impl Stream<Item = String>,
 ) -> impl Stream<Item = Deb822Entry> {
     Deb822DocumentStream {
@@ -124,12 +124,12 @@ pub fn parse_deb_822_lines(
     }
 }
 
-pub async fn collect_deb_822_lines(
+pub async fn collect_from_lines(
     item: impl Stream<Item = String>,
-) -> Deb822Item {
-    let stream = parse_deb_822_lines(item);
+) -> Deb822Document {
+    let stream = parse_lines(item);
     let entries = stream.collect().await;
-    Deb822Item(entries)
+    Deb822Document(entries)
 }
 
 #[cfg(test)]
@@ -144,7 +144,7 @@ mod tests {
             release_file_lines, "Release", file_to_async_lines;
         );
 
-        let document = parse_deb_822_lines(release_file_lines);
+        let document = parse_lines(release_file_lines);
 
         let all_keys_populated = document
             .inspect(|x| log::info!("{:#?}", x))

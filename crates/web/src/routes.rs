@@ -2,7 +2,7 @@ use crate::request::*;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::{Json, Router};
-use madison_ext::Deb822Item;
+use madison_ext::Deb822Document;
 use std::sync::Arc;
 
 pub fn app(env: madison_ext::Env) -> Router {
@@ -20,7 +20,7 @@ pub fn app(env: madison_ext::Env) -> Router {
 async fn query(
     State(env): State<Arc<madison_ext::Env>>,
     QueryArgs(args): QueryArgs
-) -> Result<Json<Vec<Deb822Item>>, StatusCode> {
+) -> Result<Json<Vec<Deb822Document>>, StatusCode> {
     match madison_ext::run(&env, args).await {
         Ok(r) => Ok(Json(r)),
         Err(error) => {

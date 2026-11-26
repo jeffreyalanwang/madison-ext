@@ -1,6 +1,5 @@
-use crate::Deb822Item;
+use crate::{Deb822Document, deb822_transform};
 use crate::consts::PRESERVE_KEYS;
-use crate::deb822_transform::parse::collect_deb_822_lines;
 use atomic_pincell::AtomicRefCell;
 use futures::io::BufReader;
 use futures::{AsyncBufRead, AsyncBufReadExt, AsyncRead, TryStreamExt as _};
@@ -34,7 +33,7 @@ pub fn minify(
 /// Returns a list of packages.
 pub async fn read_and_filter_file<R, F>(file: tokio::fs::File, flat_map: F) -> io::Result<Vec<R::Item>>
 where
-    F: Fn(Deb822Item) -> R,
+    F: Fn(Deb822Document) -> R,
     R: IntoIterator,
 {
     BufReader::new(file.compat())
@@ -46,7 +45,7 @@ where
 
         let mut acc = Vec::new();
         loop {
-            let package = collect_deb_822_lines(section.get_pin_mut()).await;
+            let package = deb822_transform::parse::collect_from_lines(section.get_pin_mut()).await;
             let mapped = flat_map(package);
             acc.extend(mapped);
 

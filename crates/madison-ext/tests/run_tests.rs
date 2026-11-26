@@ -11,11 +11,11 @@ mod common;
 use crate::common::{LocalMirrorTestEnv, TEST_QUERY_PACKAGES, TEST_URL};
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
-use madison_ext::{Args, Deb822Item, Deb822Value, run};
+use madison_ext::{Args, Deb822Document, Deb822Value, run};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
-fn package_name(package: &Deb822Item) -> String {
+fn package_name(package: &Deb822Document) -> String {
     package.into_iter().find_map(|(key, value)| {
         if key == "Package" {
             let Deb822Value::Str(name) = value else {
@@ -30,7 +30,7 @@ fn package_name(package: &Deb822Item) -> String {
 
 #[tokio::test(flavor = "multi_thread")]
 #[test_log::test]
-async fn default_args() {
+async fn no_filters() {
     let test = LocalMirrorTestEnv::set_up().await;
     
     let args = Args {
@@ -54,7 +54,7 @@ async fn filters_by_sca() {
 
     let args = Args {
         url: test.transform_url(TEST_URL).to_string(),
-        sca: CollectionFilter { 
+        sca: CollectionFilter {
             suite: vec!["stable".to_string()], 
             component: vec!["main".to_string()], 
             architecture: vec!["amd64".to_string()],

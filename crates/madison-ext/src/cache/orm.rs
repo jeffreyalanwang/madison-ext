@@ -11,7 +11,9 @@ fn now() -> DateTimeUtc {
 pub trait GetCacheTime {
     fn get_cache_time(&self) -> ChronoUnixTimestamp;
     fn is_too_old(&self) -> bool {
-        now() - *self.get_cache_time() < MAX_CACHE_AGE
+        let now = now();
+        let cache_time = *self.get_cache_time();
+        now - cache_time > MAX_CACHE_AGE
     }
 }
 

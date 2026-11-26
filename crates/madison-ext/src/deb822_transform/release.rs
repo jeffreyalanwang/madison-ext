@@ -3,7 +3,6 @@
 
 use std::fmt;
 
-use crate::deb822_transform::parse::parse_deb_822_lines;
 use futures::Stream;
 use reqwest::Url;
 
@@ -11,6 +10,8 @@ use select_first_checksums_item::select_first_checksums_item;
 use select_package_index_files::select_package_index_files;
 use strip_inrelease_metadata::strip_inrelease_metadata;
 use strip_release_file_basename::strip_release_file_basename;
+
+use crate::deb822_transform;
 
 /// Represents a file specified to exist by a Release file.
 /// 
@@ -76,11 +77,11 @@ impl ReleaseFileRef {
 /// Returns empty if none were found.
 pub async fn extract_package_index_refs(
     file: impl Stream<Item = String>,
-    mut url: Url,
+    url: Url,
 ) -> Vec<ReleaseFileRef> {
-    strip_release_file_basename(&mut url);
+    let url = strip_release_file_basename(url);
     let file = strip_inrelease_metadata(file);
-    let document = parse_deb_822_lines(file);
+    let document = deb822_transform::parse::parse_lines(file);
 
     // Select just the checksum list.
     // ex) ``` # ...
@@ -202,14 +203,14 @@ mod select_first_checksums_item {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use crate::deb822_transform::parse::parse_deb_822_lines;
+        use crate::deb822_transform::parse::parse_lines;
         use test_fixtures::{data_file::file_to_async_lines, unpack_data_file};
 
         #[tokio::test]
         #[test_log::test]
         async fn finds_first_value() {
             unpack_data_file!(
-                document, "Release", |file| parse_deb_822_lines(file_to_async_lines(file));
+                document, "Release", |file| parse_lines(file_to_async_lines(file));
                 first_sum_type_len: usize;
             );
 
@@ -233,7 +234,7 @@ mod strip_release_file_basename {
 
     /// Must return a value with a trailing slash
     /// (to indicate that it is a directory).
-    pub fn strip_release_file_basename(url: &mut Url) {
+    pub fn strip_release_file_basename(mut url: Url) -> Url {
         if let Some(basename) = url.path_segments().unwrap().next_back()
             && ORDERED_RELEASE_FILE_BASENAMES.contains(&basename)
         {
@@ -244,6 +245,8 @@ mod strip_release_file_basename {
         url.path_segments_mut().unwrap()
             .pop_if_empty()
             .push(""); 
+
+        url
     }
 
     #[cfg(test)]
@@ -253,16 +256,16 @@ mod strip_release_file_basename {
 
         #[test]
         fn strips_filename() {
-            let mut url = Url::parse("https://deb.debian.org/debian/dists/trixie/InRelease").unwrap();
-            strip_release_file_basename(&mut url);
-            assert_eq!(url.as_str(), "https://deb.debian.org/debian/dists/trixie/");
+            let url = Url::parse("https://deb.debian.org/debian/dists/trixie/InRelease").unwrap();
+            let result = strip_release_file_basename(url);
+            assert_eq!(result.as_str(), "https://deb.debian.org/debian/dists/trixie/");
         }
 
         #[test]
         fn does_not_strip_dir() {
-            let mut url = Url::parse("https://deb.debian.org/debian/dists/trixie/").unwrap();
-            strip_release_file_basename(&mut url);
-            assert_eq!(url.as_str(), "https://deb.debian.org/debian/dists/trixie/");
+            let url = Url::parse("https://deb.debian.org/debian/dists/trixie/").unwrap();
+            let result = strip_release_file_basename(url);
+            assert_eq!(result.as_str(), "https://deb.debian.org/debian/dists/trixie/");
         }
     }
 }

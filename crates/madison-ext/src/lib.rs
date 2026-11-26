@@ -26,9 +26,9 @@ pub enum Deb822Value {
 pub type Deb822Entry = (String, Deb822Value);
 
 #[derive(Debug, Clone)]
-pub struct Deb822Item(pub Vec<Deb822Entry>);
+pub struct Deb822Document(pub Vec<Deb822Entry>);
 
-impl IntoIterator for Deb822Item {
+impl IntoIterator for Deb822Document {
     type Item = Deb822Entry;
     type IntoIter = vec::IntoIter<Self::Item>;
     fn into_iter(self) -> Self::IntoIter {
@@ -37,17 +37,17 @@ impl IntoIterator for Deb822Item {
     }
 }
 
-impl<'a> IntoIterator for &'a Deb822Item {
+impl<'a> IntoIterator for &'a Deb822Document {
     type Item = &'a Deb822Entry;
     type IntoIter = slice::Iter<'a, Deb822Entry>;
     fn into_iter(self) -> Self::IntoIter {
-        let Deb822Item(inner) = self;
+        let Deb822Document(inner) = self;
         inner.iter()
     }
 }
 
 #[cfg(feature = "serde")]
-impl serde::Serialize for Deb822Item {
+impl serde::Serialize for Deb822Document {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: serde::Serializer,
@@ -61,7 +61,6 @@ impl serde::Serialize for Deb822Item {
 pub use cache::env::Env;
 #[cfg(feature = "test-util")]
 pub use cache::env::test_util::CacheGuard;
-use crate::deb822_transform::package_index::read_and_filter_file;
 
 #[derive(Debug, Clone)]
 pub struct Args {
@@ -294,7 +293,7 @@ pub mod package_filter {
     use super::AutocompleteFilter;
     use super::Filter;
     use crate::Deb822Entry;
-    use crate::Deb822Item;
+    use crate::Deb822Document;
     use crate::Deb822Value;
     use macros::any;
 
@@ -354,20 +353,20 @@ pub mod package_filter {
         }
     }
 
-    impl Filter<Deb822Item> for PackageFilter {
-        fn matches(&self, item: &Deb822Item) -> bool {
+    impl Filter<Deb822Document> for PackageFilter {
+        fn matches(&self, item: &Deb822Document) -> bool {
             item.into_iter().any(|entry| self.matches(entry))
         }
     }
 
     #[cfg(feature = "suggest")]
-    impl AutocompleteFilter<Deb822Item> for PackageFilter {
+    impl AutocompleteFilter<Deb822Document> for PackageFilter {
         type Field = SuggestibleField;
         type Completion = Vec<String>;
 
         fn autocomplete_matches(
             &self,
-            candidate: Deb822Item,
+            candidate: Deb822Document,
             partial_input: &Self::Field,
         ) -> Self::Completion {
             candidate
@@ -392,7 +391,7 @@ fn sort_key(package_index_ref: &ReleaseFileRef) -> impl Ord + use<> {
         .to_string()
 }
 
-pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Item>> {
+pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Document>> {
     use crate::cache::get_updated_package_indexes;
 
     let url = parse_as_base_url(url)?;
@@ -406,7 +405,7 @@ pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result
         let flat_map = move |x| Some(x).filter(|x| packages.matches(x));
 
         log::info!("Processing file {}", file_ref.hash);
-        let out = tokio::spawn(read_and_filter_file(file, flat_map)).await?;
+        let out = tokio::spawn(deb822_transform::package_index::read_and_filter_file(file, flat_map)).await?;
         log::info!("Done processing file {}", file_ref.hash);
         out
     }))
@@ -462,7 +461,7 @@ pub async fn suggest<const WITH_FETCH: bool>(
                 let flat_map = move |x| packages.autocomplete_matches(x, partial_input.as_ref());
                 
                 log::info!("Processing file {}", file_ref.hash);
-                let out = tokio::spawn(read_and_filter_file(file, flat_map)).await?;
+                let out = tokio::spawn(deb822_transform::package_index::read_and_filter_file(file, flat_map)).await?;
                 log::info!("Done processing file {}", file_ref.hash);
                 out
             }))

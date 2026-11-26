@@ -15,7 +15,7 @@ pub struct Env {
 
 impl AsRef<Env> for Env {
     fn as_ref(&self) -> &Env {
-        &self
+        self
     }
 }
 

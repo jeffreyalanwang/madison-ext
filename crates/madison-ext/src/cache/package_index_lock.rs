@@ -16,8 +16,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::task::spawn_blocking;
 use crate::cache::env;
 use crate::http;
-use crate::deb822_transform::package_index;
-use crate::deb822_transform::release::ReleaseFileRef;
+use crate::deb822_transform::{self, release::ReleaseFileRef};
 
 /// Link an initialized temp file to a destination.
 /// Returns input file if succeeded; if file already existed, returns that file.
@@ -78,14 +77,15 @@ async fn open_or_init(path: &Path, url: Url) -> anyhow::Result<tokio::fs::File> 
         )
         .await?;
 
-    log::info!("Initializing temp file for destination path {}", path.display());
+    log::info!("Fetching file contents for destination path {}", path.display());
     let fetch = http::package_index_file::fetch(url).await?;
-    let mut processed = package_index::minify(fetch);
+    let mut processed = deb822_transform::package_index::minify(fetch);
     
     // After minifying the file, it is small enough that we simply read it into memory.
     // This ends up faster than streaming it all the way to disk.
     let mut v = Vec::new();
     processed.read_to_end(&mut v).await?;
+    log::info!("Writing temp file for destination path {}", path.display());
     tmp_file.write_all(v.as_slice()).await?;
 
     log::info!("Moving temp file to destination path {}", path.display());

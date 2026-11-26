@@ -5,14 +5,14 @@ use madison_ext::{Args, SuggestibleField, run, suggest};
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
 
-use crate::common::{TEST_URL, TestEnv};
+use crate::common::{TEST_URL, LocalMirrorTestEnv};
 
 /// After a `run` populates the cache, URL suggestions are served from it
 /// without any network access (`WITH_FETCH = false`).
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 #[test_log::test]
 async fn suggest_url_from_cache() {
-    let test = TestEnv::set_up().await;
+    let test = LocalMirrorTestEnv::set_up().await;
 
     // Populate the repo index cache.
     let args = Args {
@@ -36,10 +36,10 @@ async fn suggest_url_from_cache() {
     .unwrap();
 
     assert_eq!(suggestions.len(), 1);
-    let suggestion = suggestions.into_iter().first().unwrap();
+    let suggestion = suggestions.into_iter().next().unwrap();
     assert_eq!(
         suggestion, 
         TEST_URL,
-        "expected the cached repo URL to be suggested, got {suggestions:?}",
+        "expected the cached repo URL to be suggested, got {suggestion:?}",
     );
 }

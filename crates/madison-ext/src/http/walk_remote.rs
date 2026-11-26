@@ -11,7 +11,7 @@ fn as_child_of(parent: &Url, child: &str) -> Option<Url> {
         return None
     }
 
-    let joined = parent.join(child).expect(&format!("Expected parent URL to be a valid base, got {parent}"));
+    let joined = parent.join(child).expect("Expected parent URL to be a valid base");
     if joined.as_str().starts_with(parent.as_str()) {
         Some(joined)
     } else {
@@ -35,15 +35,13 @@ fn list_children_from_html(html: &str, parent: Url) -> HashSet<Url> {
 
     dom.query_selector("a[href]")
         .expect("couldn't parse selector")
-        .map(|node_handle| {
+        .filter_map(|node_handle| {
             get_href_attribute(
                 node_handle, 
                 dom.parser(), 
                 |s| as_child_of(&parent, s),
-            )
+            ).flatten()
         })
-        .flatten()
-        .flatten()
         .collect()
 }
 

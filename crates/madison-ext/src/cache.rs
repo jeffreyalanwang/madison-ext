@@ -171,7 +171,7 @@ mod tests {
     /// be fixed by switching to NAT in WSL settings.
     #[tokio::test(flavor = "multi_thread")]
     #[test_log::test]
-    async fn test_get_updated_package_indexes() {
+    async fn test_get_updated_package_indexes() {        
         let (env, _guard) = Env::auto_id_test().await;
         
         let results = get_updated_package_indexes(
@@ -185,7 +185,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     #[test_log::test]
-    async fn test_filtered_non_empty() {
+    async fn test_get_updated_package_indexes_filtered_non_empty() {
         let (env, _guard) = Env::auto_id_test().await;
         
         let result = get_updated_package_indexes(
@@ -200,7 +200,7 @@ mod tests {
 
     #[tokio::test]
     #[test_log::test]
-    async fn test_filtered_only_empty() {
+    async fn test_get_updated_package_indexes_filtered_only_empty() {
         let (env, _guard) = Env::auto_id_test().await;
         
         let result = get_updated_package_indexes(
@@ -214,7 +214,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_no_filter_matches() {
+    async fn test_get_updated_package_indexes_no_filter_matches() {
         let (env, _guard) = Env::auto_id_test().await;
         
         let result = get_updated_package_indexes(

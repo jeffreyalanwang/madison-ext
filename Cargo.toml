@@ -7,3 +7,7 @@ strip = true
 lto = true
 codegen-units = 1
 panic = "unwind"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+large_futures = "deny"
