@@ -1,0 +1,32 @@
+name: Build web server binary
+
+on: 
+  push:
+    branches: ["main"]
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_FLAGS: --release
+defaults:
+  run:
+    working-directory: crates/web/
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [aarch64]
+    env: 
+      CARGO_BUILD_TARGET: ${{ matrix.arch }}-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build tests
+        run: cargo test --verbose $CARGO_FLAGS --no-run
+      - name: Run tests
+        run: cargo test --verbose $CARGO_FLAGS
+      - name: Build
+        run: cargo build --verbose $CARGO_FLAGS
