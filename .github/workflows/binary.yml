@@ -13,17 +13,18 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-26.04-arm
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        build-target: [aarch64-unknown-linux-gnu, x86_64-unknown-linux-gnu]
+        include:
+          - os: ubuntu-26.04
+            build-target: x86_64-unknown-linux-gnu
+          - os: ubuntu-26.04-arm
+            build-target: aarch64-unknown-linux-gnu
     env: 
       CARGO_BUILD_TARGET: ${{ matrix.build-target }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          target: ${{ env.CARGO_BUILD_TARGET }}
       - name: Build tests
         run: cargo test --verbose $CARGO_FLAGS --no-run
       - name: Run tests
