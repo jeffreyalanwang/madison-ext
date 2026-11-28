@@ -1,0 +1,27 @@
+name: CI/CD workflow
+
+on: 
+  push:
+    branches: ["main"]
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  binary:
+    uses: $/.github/workflows/binary.yml
+    strategy:
+      matrix:
+        include:
+          - runs-on: ubuntu-26.04
+            build-target: x86_64-unknown-linux-gnu
+          - runs-on: ubuntu-26.04-arm
+            build-target: aarch64-unknown-linux-gnu
+    with:
+      runs-on: ${{ matrix.runs-on }}
+      build-target: ${{ matrix.build-target }}
+  web:
+    uses: $/.github/workflows/web.yml
+    with:
+      runs-on: ubuntu-26.04-arm
+      build-target: aarch64-unknown-linux-gnu
