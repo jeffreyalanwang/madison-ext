@@ -130,7 +130,7 @@ where
                 State::YieldCurrent | State::SkipNDelimiters(_) => {
                     // pass
                 },
-            };
+            }
 
             match ready!(this.stream.as_mut().poll_next(cx)) {
                 None => {

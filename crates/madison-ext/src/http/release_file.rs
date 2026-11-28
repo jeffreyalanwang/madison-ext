@@ -21,7 +21,7 @@ async fn process_fetch(url: Url, bytes_stream: impl ReqwestByteStream) -> reqwes
 /// inside the given parent directory.
 ///
 /// `parent_dir` must end in a trailing slash.
-fn guess_release_file_urls(parent_dir: Url) -> impl IntoIterator<Item = Url> {
+fn guess_release_file_urls(parent_dir: &Url) -> impl IntoIterator<Item = Url> {
     debug_assert!(parent_dir.as_str().ends_with('/'));
     ORDERED_RELEASE_FILE_BASENAMES.map(|basename|
         parent_dir.join(basename).unwrap()
@@ -59,7 +59,7 @@ async fn fetch_single(release_file: Url) -> reqwest::Result<ReleaseFetchData> {
 ///
 /// `parent_dir` must end in a trailing slash.
 pub async fn try_fetch_for(parent_dir: Url) -> Result<ReleaseFetchData, Vec<reqwest::Error>> {
-    let file_urls = guess_release_file_urls(parent_dir);
+    let file_urls = guess_release_file_urls(&parent_dir);
     let mut stream: FuturesUnordered<_> = file_urls.into_iter().map(fetch_single).collect();
 
     let mut errors = Vec::new();
@@ -82,7 +82,7 @@ pub async fn cache_refresh(
     release_file: Url,
     cache_time: &chrono::DateTime<Utc>
 ) -> reqwest::Result<CacheRefresh<ReleaseFetchData>> {
-    use CacheRefresh::*;
+    use CacheRefresh::{NoUpdate, Update};
 
     let response = HTTP_CLIENT.get(release_file.clone())
         .header("If-Modified-Since", cache_time.to_rfc2822())

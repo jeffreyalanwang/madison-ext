@@ -27,8 +27,10 @@ pub trait SetCacheTime {
     }
 }
 
+/// Parse the string into a URL
+#[allow(clippy::needless_pass_by_value)]
 fn parse_db_string_to_url(db_string: String) -> Result<Url, DbErr> {
-    db_string.parse().map_err(|err: url::ParseError| {
+    db_string.parse().map_err(|err| {
         DbErr::TryIntoErr {
             from: "String",
             into: "Url",

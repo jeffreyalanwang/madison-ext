@@ -17,7 +17,7 @@ use crate::deb822_transform;
 /// 
 /// Used to keep track of `Packages`/`Sources` index files.
 ///
-/// See [ReleaseFileRef::from_entry].
+/// See [`ReleaseFileRef::from_entry`].
 #[derive(Clone, PartialEq, Eq)]
 pub struct ReleaseFileRef {
     pub hash: String,
@@ -42,8 +42,8 @@ impl ReleaseFileRef {
     /// ```
     fn from_entry(parent_dir_url: &Url, entry: &[String]) -> Option<Self> {
         if let [hash, _size, path] = entry {
-            debug_assert!(parent_dir_url.as_str().ends_with("/"));
-            debug_assert!(!path.starts_with("/"));
+            debug_assert!(parent_dir_url.as_str().ends_with('/'));
+            debug_assert!(!path.starts_with('/'));
             Some(Self {
                 hash: hash.into(),
                 url: parent_dir_url.join(path).unwrap(),
@@ -54,7 +54,7 @@ impl ReleaseFileRef {
     }
 
     /// Filters out invalid entries.
-    /// See [ReleaseFileRef::from_entry].
+    /// See [`ReleaseFileRef::from_entry`].
     pub(super) fn from_entries(parent_dir_url: &Url, entries_raw: impl IntoIterator<Item = Vec<String>>) -> impl Iterator<Item = ReleaseFileRef> {
         entries_raw
             .into_iter()
@@ -64,13 +64,13 @@ impl ReleaseFileRef {
     }
 }
 
-/// Read the repository's top-level Release or InRelease file;
+/// Read the repository's top-level Release or `InRelease` file;
 /// extracts the full URLs and file hashes specified, using
 /// the first file hash algorithm listed in the file. 
 /// Finally, they are filtered to only the package index files.
 ///
 /// # Arguments
-/// * file: The exact contents of the Release or InRelease file,
+/// * file: The exact contents of the Release or `InRelease` file,
 ///   as a Stream of lines.
 /// * url: The URL of the Release file or its parent directory.
 ///
@@ -142,7 +142,7 @@ mod strip_inrelease_metadata {
     use futures::{Stream, StreamExt};
     use std::future;
 
-    /// If this is an InRelease file, extract the actual data portion.
+    /// If this is an `InRelease` file, extract the actual data portion.
     /// Transforms a stream of lines into a stream of lines,
     /// excluding the header and footer in the output.
     pub fn strip_inrelease_metadata(file: impl Stream<Item = String>) -> impl Stream<Item = String> {
@@ -180,7 +180,7 @@ mod select_first_checksums_item {
     use std::pin::pin;
     use stream_find::StreamFind;
 
-    /// Select the first [Deb822Value::Entries] value from a Release file stream
+    /// Select the first [`Deb822Value::Entries`] value from a Release file stream
     /// providing file checksums of any algorithm.
     pub async fn select_first_checksums_item(
         release_file: impl Stream<Item = Deb822Entry>,
@@ -281,7 +281,7 @@ mod select_package_index_files {
     fn find_extension_priority(basename: &str) -> Option<(usize, &str)> {
         PACKAGE_INDEX_FILE_STEMS.iter().find_map(|stem|
             SUPPORTED_PACKAGE_INDEX_FILE_EXTENSIONS.iter().enumerate().find_map(|(i, &extension)|
-                if basename == format!("{}{}", stem, extension) {
+                if basename == format!("{stem}{extension}") {
                     Some((i, extension))
                 } else {
                     None
@@ -320,7 +320,7 @@ mod select_package_index_files {
     {
         let mut hashmap = HashMap::<String, (usize, T)>::new(); // key: dir + stem
 
-        for obj in entries.into_iter() {
+        for obj in entries {
             let Some((key, priority)) = key_and_priority(url_selector(&obj)) 
                 else { continue };
 

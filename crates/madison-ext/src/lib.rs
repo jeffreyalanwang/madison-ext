@@ -37,6 +37,12 @@ impl IntoIterator for Deb822Document {
     }
 }
 
+impl Deb822Document {
+    pub fn iter(&self) -> slice::Iter<'_, Deb822Entry> {
+        self.into_iter()
+    }
+}
+
 impl<'a> IntoIterator for &'a Deb822Document {
     type Item = &'a Deb822Entry;
     type IntoIter = slice::Iter<'a, Deb822Entry>;
@@ -155,6 +161,10 @@ pub mod collection_coords {
 
     /// Returns [None] if the provided ref does not point to specific
     /// collection in a structured APT repository.
+    /// 
+    /// # Panics
+    /// If a URL is cannot-be-a-base.
+    #[must_use]
     pub fn collection_info(package_index_file: &ReleaseFileRef) -> Option<CollectionCoords<&str>> {
         let vec: Vec<_> = package_index_file
             .url
@@ -195,7 +205,7 @@ pub mod collection_coords {
     impl Filter<ReleaseFileRef> for CollectionFilter {
         fn matches(&self, package_index_file: &ReleaseFileRef) -> bool {
             let Some(actual) = collection_info(package_index_file) else {
-                return self.iter().all(|x| x.is_empty());
+                return self.iter().all(std::vec::Vec::is_empty);
             };
             zip(self.iter(), actual).all(|(self_values, act)| {
                 self_values.is_empty() || self_values.iter().any(|self_value| self_value == act)
@@ -391,6 +401,8 @@ fn sort_key(package_index_ref: &ReleaseFileRef) -> impl Ord + use<> {
         .to_string()
 }
 
+/// # Errors
+/// In the case of cache, fetch, or parse error.
 pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Document>> {
     use crate::cache::get_updated_package_indexes;
 

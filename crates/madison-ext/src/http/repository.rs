@@ -53,7 +53,7 @@ mod structured_repository {
         Some(walk_remote::list_children(query_url.clone())
             .await.ok()?
             .into_iter()
-            .filter(|child| child.path().ends_with("/")))
+            .filter(|child| child.path().ends_with('/')))
     }
 
     pub async fn try_fetch(query_url: Url) -> Option<RepositoryFetchData> {
@@ -80,7 +80,7 @@ mod structured_repository {
         RepositoryFetchData { repository_dir, release_files }: &RepositoryFetchData,
         cache_time: &chrono::DateTime<Utc>
     ) -> Option<RepositoryFetchData> {
-        use crate::http::release_file::CacheRefresh::*;
+        use crate::http::release_file::CacheRefresh::{NoUpdate, Update};
 
         let child_dirs = child_dirs(repository_dir.clone()).await?;
         let suites: Vec<ReleaseFetchData> = stream::iter(child_dirs)
@@ -140,7 +140,7 @@ mod flat_repository {
         cached: &'prev RepositoryFetchData,
         cache_time: &chrono::DateTime<Utc>
     ) -> Option<Cow<'prev, RepositoryFetchData>> {
-        use crate::http::release_file::CacheRefresh::*;
+        use crate::http::release_file::CacheRefresh::{NoUpdate, Update};
         let release_file = cached.release_files.first().filter(|_| cached.release_files.len() == 1)?;
 
         let cache_update = release_file::cache_refresh(release_file.url.clone(), cache_time).await.ok()?;
@@ -168,7 +168,7 @@ pub async fn try_fetch(query_url: Url) -> Option<RepositoryFetchData> {
 }
 
 /// To support idempotency in cache operations, this function
-/// returns an owned [RepositoryFetchData] even when no update is required.
+/// returns an owned [`RepositoryFetchData`] even when no update is required.
 pub async fn cache_refresh(cached: RepositoryFetchData, cache_time: &chrono::DateTime<Utc>) -> anyhow::Result<RepositoryFetchData> {
     let out = filter_select_first![
         async {

@@ -39,7 +39,7 @@ where
     BufReader::new(file.compat())
     .lines()
     .try_consume(async |st| { // TODO abstract the stream-chunking logic into [chunk_stream]
-        let section = st.chunk_by_delimiter(|line| line.is_empty());
+        let section = st.chunk_by_delimiter(std::string::String::is_empty);
         let section = pin!(AtomicRefCell::new_pinned(section));
         let mut section = section.as_ref().borrow_pin_mut();
 

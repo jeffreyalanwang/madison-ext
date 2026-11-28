@@ -21,6 +21,9 @@ impl AsRef<Env> for Env {
 
 impl Env {
     /// Creates an instance and ensures all directories and files' existence.
+    /// 
+    /// # Errors
+    /// If database or directories could not be opened.
     pub async fn init(parent_dir: impl AsRef<Path>) -> anyhow::Result<Self> {
         tokio::fs::create_dir_all(parent_dir.as_ref()).await.context("Couldn't create cache directory")?;
         Ok(Self {

@@ -13,10 +13,10 @@ mod try_stream_wrapper {
     use std::pin::Pin;
     use std::task::{Context, Poll, ready};
 
-    /// Wraps a TryStream `source` and returns its unwrapped values until
+    /// Wraps a [`TryStream`] `source` and returns its unwrapped values until
     /// `St` yields an error. Then, moves the error to `error_out`.
     /// As long as `error_out` is [Some], polling this stream returns
-    /// [Poll::Pending].
+    /// [`Poll::Pending`].
     #[pin_project]
     pub struct TryStreamWrapper<St: TryStream> {        
         #[pin]

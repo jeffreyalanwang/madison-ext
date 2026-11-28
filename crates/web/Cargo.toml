@@ -3,6 +3,9 @@ name = "web"
 version = "0.1.0"
 edition = "2024"
 
+[lints]
+workspace = true
+
 [dependencies]
 madison-ext = { path = "../madison-ext", features = ["suggest", "serde"] }
 axum = { version = "0.8.9", features = ["tokio", "macros"] }

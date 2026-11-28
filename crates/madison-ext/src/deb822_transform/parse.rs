@@ -11,17 +11,17 @@ struct Deb822DocumentStream<St: FusedStream<Item = String>> {
     #[pin]
     stream: St,
 
-    /// Holds a [Deb822Value::Str] that needs to be returned on next poll,
-    /// or a [Deb822Value::Entries] that is potentially still being built.
+    /// Holds a [`Deb822Value::Str`] that needs to be returned on next poll,
+    /// or a [`Deb822Value::Entries`] that is potentially still being built.
     next_item: Option<Deb822Entry>,
 }
 
 /// Parse a line that is known to contain the key and the colon delimiter,
-/// and decide whether it is a [Deb822Value::Str] or the start of a
-/// [Deb822Value::Entries].
+/// and decide whether it is a [`Deb822Value::Str`] or the start of a
+/// [`Deb822Value::Entries`].
 fn parse_key_line(line: &str) -> Deb822Entry {
     let (mut key, mut same_line_value) =
-        line.split_once(":")
+        line.split_once(':')
         .unwrap_or(("", line)); // Key is empty if there was no colon delimiter.
 
     // Use trimmed values (key, value) from the provided line.
@@ -39,7 +39,7 @@ fn parse_key_line(line: &str) -> Deb822Entry {
     }
 }
 
-/// Like [ready] but also propagates return of [Option::None].
+/// Like [ready] but also propagates return of [`Option::None`].
 /// In other words, causes this stream to immediately terminate
 /// if the inner stream terminates.
 macro_rules! ready_and_next {
@@ -72,7 +72,7 @@ impl<St: FusedStream<Item = String>> Stream for Deb822DocumentStream<St> {
             // [this.next_item] was empty, which means the next line we receive is
             // a header line (should contain at least key and colon delimiter).
             let header_line = ready_and_next!(this.stream.as_mut().poll_next(cx));
-            *this.next_item = Some(parse_key_line(&header_line))
+            *this.next_item = Some(parse_key_line(&header_line));
         }
 
         let values = match this.next_item.as_mut().unwrap() {
@@ -98,7 +98,7 @@ impl<St: FusedStream<Item = String>> Stream for Deb822DocumentStream<St> {
                 break this.next_item.replace(next_item);
             }
 
-            let curr_line_split = next_line.split_whitespace().map(|x| x.into()).collect();
+            let curr_line_split = next_line.split_whitespace().map(std::convert::Into::into).collect();
             values.push(curr_line_split);
         };
 
@@ -107,7 +107,7 @@ impl<St: FusedStream<Item = String>> Stream for Deb822DocumentStream<St> {
 
     fn size_hint(&self) -> (usize, Option<usize>) {
         let (source_min, source_max) = self.stream.size_hint();
-        let our_min = if source_min > 0 { 1 } else { 0 };
+        let our_min = usize::from(source_min > 0);
         (our_min, source_max)
     }
 }

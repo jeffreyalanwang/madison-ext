@@ -16,12 +16,12 @@ defaults:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
     strategy:
       matrix:
-        arch: [aarch64]
+        build-target: [aarch64-unknown-linux-gnu]
     env: 
-      CARGO_BUILD_TARGET: ${{ matrix.arch }}-unknown-linux-gnu
+      CARGO_BUILD_TARGET: ${{ matrix.build-target }}
     steps:
       - uses: actions/checkout@v6
       - name: Build tests

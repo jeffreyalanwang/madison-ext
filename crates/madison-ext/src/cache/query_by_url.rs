@@ -24,7 +24,7 @@ use sea_orm::{DbErr, DeleteResult};
 use url::Url;
 
 /// Caller must limit to first result.
-/// [query_url] is matched fuzzily.
+/// [`query_url`] is matched fuzzily.
 fn repository_query<T>(stmt: T, query_url: &Url) -> T
 where
     T: QueryFilter + QueryOrder,
@@ -95,7 +95,7 @@ async fn delete_if_db_record(db: &impl ConnectionTrait, url: &Url) -> Result<Del
 
 /// Try fetching, guessing URLs from scratch.
 ///
-/// To be used when [query_url] has no match in the cache.
+/// To be used when [`query_url`] has no match in the cache.
 ///
 /// Returns None if an update was made.
 /// Returns empty vector if fetch attempt also found no repository data.

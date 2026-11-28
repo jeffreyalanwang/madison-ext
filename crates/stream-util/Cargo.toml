@@ -3,6 +3,9 @@ name = "stream-util"
 version = "0.1.0"
 edition = "2024"
 
+[lints]
+workspace = true
+
 [dependencies]
 futures = { version = "0.3.34", features = ["alloc"] }
 tokio-util = { version = "0.7.20", features = ["compat", "io"] }
