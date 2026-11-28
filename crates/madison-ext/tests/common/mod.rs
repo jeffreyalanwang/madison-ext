@@ -6,7 +6,10 @@ use test_fixtures::local_mirror::ServerGuard;
 use url::Url;
 
 /// URL is a child directory of a structured repository.
-pub const TEST_URL: &str = "https://deb.debian.org/debian/dists/trixie/main/binary-amd64/";
+pub const TEST_QUERY_URL: &str = "https://deb.debian.org/debian/dists/trixie/main/binary-amd64/";
+
+/// The URL that should actually be found in cache.
+pub const TEST_RESOLVED_URL: &str = "https://deb.debian.org/debian/dists/";
 
 pub const TEST_QUERY_PACKAGES: [&str; 2] = [
     "0ad",

@@ -4225,6 +4225,7 @@ dependencies = [
  "madison-ext",
  "percent-encoding",
  "reqwest",
+ "serde_json",
  "test-log",
  "tokio",
  "tower-http 0.7.1",

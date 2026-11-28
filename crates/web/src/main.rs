@@ -59,6 +59,7 @@ async fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
     use std::net::SocketAddr;
     use std::sync::LazyLock;
     use tokio::task::JoinHandle;
@@ -94,12 +95,14 @@ mod tests {
 
     static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| reqwest::Client::new());
 
+    type JsonPackage = HashMap<String, serde_json::Value>;
+
     #[tokio::test(flavor = "multi_thread")]
     #[test_log::test]
     async fn test() {
         let (addr, _guard) = set_up().await;
 
-        let response: Vec<String> = CLIENT
+        let response: Vec<JsonPackage> = CLIENT
             .get(format!("http://{}/query", addr))
             .query(&[
                 ("url", "https://deb.debian.org/debian/dists/stable/main/source/"),
@@ -108,5 +111,6 @@ mod tests {
             .json().await.unwrap();
 
         log::info!("{response:#?}");
+        assert!(response.len() > 1000);
     }
 }

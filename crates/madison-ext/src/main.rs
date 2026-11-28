@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
-fn get_cli_matches() -> ArgMatches {
-    clap::Command::new("run")
+fn get_cli_matches() -> clap::ArgMatches {
+    use clap::{arg, Command, ArgAction, ValueHint};
+
+    Command::new("run")
         .about("Inspect a Debian package archive and display metadata for packages therein.")
         .arg(
             clap::Arg::new("cache_dir")
@@ -35,31 +37,32 @@ fn get_cli_matches() -> ArgMatches {
         .get_matches()
 }
 
-fn extract_cache_dir(cli_matches: &ArgMatches) -> PathBuf {
-    arg_matches.get_one::<PathBuf>("cache_dir").unwrap()
+fn extract_cache_dir(cli_matches: &clap::ArgMatches) -> PathBuf {
+    cli_matches.get_one::<PathBuf>("cache_dir").unwrap().clone()
 }
 
-fn extract_args(cli_matches: &ArgMatches) -> madison_ext::Args {
-    madison_ext::Args {
-        url: arg_matches.get_one::<String>("url")
+fn extract_args(cli_matches: &clap::ArgMatches) -> madison_ext::Args {
+    use madison_ext::{Args, collection_coords::CollectionFilter, package_filter::PackageFilter};
+    Args {
+        url: cli_matches.get_one::<String>("url")
             .unwrap()
             .to_owned(),
         sca: CollectionFilter {
-            suite: arg_matches.get_many::<String>("suite")
+            suite: cli_matches.get_many::<String>("suite")
                 .unwrap_or_default()
                 .into_iter().map(|x| x.to_owned()).collect(),
-            component: arg_matches.get_many::<String>("component")
+            component: cli_matches.get_many::<String>("component")
                 .unwrap_or_default()
                 .into_iter().map(|x| x.to_owned()).collect(),
-            architecture: arg_matches.get_many::<String>("architecture")
+            architecture: cli_matches.get_many::<String>("architecture")
                 .unwrap_or_default()
                 .into_iter().map(|x| x.to_owned()).collect(),
         },
         packages: PackageFilter {
-            package_names: arg_matches.get_many::<String>("package_names")
+            package_names: cli_matches.get_many::<String>("package_names")
                 .unwrap_or_default()
                 .into_iter().map(|x| x.to_owned()).collect(),
-            source_and_binary: arg_matches.get_one::<bool>("package_names")
+            source_and_binary: cli_matches.get_one::<bool>("package_names")
                 .unwrap()
                 .to_owned(),
         },
@@ -84,10 +87,7 @@ fn init_logging() {
 
 #[tokio::main]
 async fn main() {
-    use clap::{ArgAction, ValueHint, arg};
     use madison_ext::Env;
-    use madison_ext::collection_coords::CollectionFilter;
-    use madison_ext::package_filter::PackageFilter;
     use madison_ext::run;
 
     init_logging();

@@ -8,7 +8,7 @@
 
 mod common;
 
-use crate::common::{LocalMirrorTestEnv, TEST_QUERY_PACKAGES, TEST_URL};
+use crate::common::{LocalMirrorTestEnv, TEST_QUERY_PACKAGES, TEST_QUERY_URL};
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
 use madison_ext::{Args, Deb822Document, Deb822Value, run};
@@ -34,7 +34,7 @@ async fn no_filters() {
     let test = LocalMirrorTestEnv::set_up().await;
     
     let args = Args {
-        url: test.transform_url(TEST_URL).to_string(),
+        url: test.transform_url(TEST_QUERY_URL).to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter::default(),
     };
@@ -53,7 +53,7 @@ async fn filters_by_sca() {
     let test = LocalMirrorTestEnv::set_up().await;
 
     let args = Args {
-        url: test.transform_url(TEST_URL).to_string(),
+        url: test.transform_url(TEST_QUERY_URL).to_string(),
         sca: CollectionFilter {
             suite: vec!["stable".to_string()], 
             component: vec!["main".to_string()], 
@@ -81,7 +81,7 @@ async fn filters_by_package_name() {
 
     let package_names: HashSet<_> = TEST_QUERY_PACKAGES.iter().map(ToString::to_string).collect();
     let args = Args {
-        url: test.transform_url(TEST_URL).to_string(),
+        url: test.transform_url(TEST_QUERY_URL).to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter {
             package_names: package_names.iter().cloned().collect(),
@@ -105,7 +105,7 @@ async fn uses_cache_on_second_call() {
     let test = LocalMirrorTestEnv::set_up().await;
 
     let args = Args {
-        url: test.transform_url(TEST_URL).to_string(),
+        url: test.transform_url(TEST_QUERY_URL).to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter::default(),
     };

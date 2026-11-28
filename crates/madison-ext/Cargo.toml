@@ -33,7 +33,7 @@ async-compression = { version = "0.4.51", features = ["all-implementations", "bz
 nix = { version = "0.31.3", features = ["fs"] }
 atomic_pincell = "0.1.0"
 anyhow = "1.0.104"
-clap = { version = "4.6.7", features = ["env"], optional = true }
+clap = { version = "4.6.7", features = ["env", "derive"], optional = true }
 serde = { version = "1.0.229", optional = true }
 tl = "0.7.8"
 chrono = "0.4.45"
