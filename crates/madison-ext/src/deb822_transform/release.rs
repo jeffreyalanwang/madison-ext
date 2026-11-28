@@ -37,7 +37,7 @@ impl ReleaseFileRef {
     /// Returns none if invalid.
     ///
     /// Example source row:
-    /// ```
+    /// ```text
     ///  3e498904a30e240573dac8ddac594e6f  1961125 contrib/Contents-all
     /// ```
     fn from_entry(parent_dir_url: &Url, entry: &[String]) -> Option<Self> {
