@@ -4,6 +4,7 @@ use log::LevelFilter;
 use sea_orm::{DatabaseConnection, DatabaseTransaction, DbErr, TransactionTrait};
 use std::future;
 use std::io;
+use std::io::ErrorKind::AlreadyExists;
 use std::path::{Path, PathBuf};
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::ReadDirStream;
@@ -25,7 +26,7 @@ impl Env {
     /// # Errors
     /// If database or directories could not be opened.
     pub async fn init(parent_dir: impl AsRef<Path>) -> anyhow::Result<Self> {
-        tokio::fs::create_dir_all(parent_dir.as_ref()).await.context("Couldn't create cache directory")?;
+        ensure_dir_all(parent_dir.as_ref()).await.context("Couldn't create cache directory")?;
         Ok(Self {
             release_cache_db: connect_db(parent_dir.as_ref()).await?,
             package_index_cache_dir: ensure_package_index_cache_dir(parent_dir.as_ref()).await?,
@@ -75,8 +76,15 @@ pub mod test_util {
 
 async fn ensure_package_index_cache_dir(parent_dir: &Path) -> io::Result<PathBuf> {
     let out = parent_dir.join("pool/");
-    tokio::fs::create_dir(&out).await?;
+    ensure_dir_all(&out).await?;
     Ok(out)
+}
+
+async fn ensure_dir_all(dir_path: impl AsRef<Path>) -> io::Result<()> {
+    match tokio::fs::create_dir_all(dir_path).await {
+        Err(error) if error.kind() == AlreadyExists => Ok(()),
+        x => x,
+    }
 }
 
 async fn connect_db(parent_dir: &Path) -> Result<DatabaseConnection, DbErr> {
