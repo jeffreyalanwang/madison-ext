@@ -12,7 +12,7 @@ pub struct Cli {
         long,
         env,
         value_hint = ValueHint::DirPath,
-        default_value = "/var/cache/madison-ext/",
+        default_value = "/var/tmp/madison-ext/",
     )]
     pub cache_dir: PathBuf,
 
