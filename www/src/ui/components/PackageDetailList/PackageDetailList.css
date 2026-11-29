@@ -1,0 +1,41 @@
+.package-detail-list > .package-detail {
+    padding-block: 1rem;
+    &:not(:last-child) {
+        border-bottom: thin solid rgb(from var(--tint) r g b / .5);
+    }
+
+    h1 {
+        margin: 0;
+    }
+}
+
+.package-detail {
+    font-size: .8em;
+    b {
+        color: var(--text-h);
+    }
+    
+    table {
+        font-family: var(--mono);
+        display: block;
+        overflow-x: auto;
+        scrollbar-width: thin;
+        &not(:hover) {
+            scrollbar-color: var(--tint);
+            &::-webkit-scrollbar-button {
+                color: transparent;
+            }
+        }
+
+        border-collapse: collapse;
+        font-size: .9em;
+        td {
+            padding: 0 0 0 1rem;
+            span {
+                display: block;
+                width: max-content;
+            }
+        }
+    }
+}
+

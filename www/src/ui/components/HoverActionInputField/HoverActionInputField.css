@@ -1,0 +1,31 @@
+.container {
+    display: grid;
+
+    > .input-field {
+        grid-area: 1 / 1;
+    }
+    > .action-container {
+        grid-area: 1 / 1;
+        justify-self: end;
+
+        max-height: 1lh;
+        overflow: clip;
+        align-self: center;
+        display: flex;
+        align-items: center;
+    }
+}
+
+.input-field:not(:hover) + .action-container:not(:hover) {
+    display: none;
+}
+
+.action-container {
+    color: var(--text);
+    :hover {
+        color: color-mix(in srgb, var(--text), light-dark(black, white));
+    }
+    :active {
+        color: light-dark(black, white);
+    }
+}

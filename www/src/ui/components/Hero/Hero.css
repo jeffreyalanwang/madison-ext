@@ -1,0 +1,15 @@
+.hero {
+    position: relative;
+
+    p {
+        font-family: var(--mono);
+        white-space: pre;
+        margin: 0 auto;
+        width: min-content;
+    }
+
+    h1 {
+        text-align: center;
+        margin-bottom: 0;
+    }
+}

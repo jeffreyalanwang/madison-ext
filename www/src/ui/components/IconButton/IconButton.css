@@ -1,0 +1,8 @@
+.icon-button {
+    padding-inline: 0;
+    box-sizing: content-box;
+    height: 1lh;
+
+    display: inline-flex;
+    place-items: center;
+}

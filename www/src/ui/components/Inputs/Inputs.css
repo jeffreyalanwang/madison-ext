@@ -1,0 +1,21 @@
+legend {
+    color: var(--text-h);
+}
+
+.repository-url-input-container {
+    display: flex;
+    gap: .5ch;
+    align-items: center;
+    > input {
+        flex: 1;
+    }
+}
+
+.filters {
+    display: flex;
+    flex-direction: column;
+
+    > .loading-indicator {
+        align-self: center;
+    }
+}

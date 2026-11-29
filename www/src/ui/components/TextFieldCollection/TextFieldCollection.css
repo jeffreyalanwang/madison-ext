@@ -1,0 +1,10 @@
+.items-container {
+    display: flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+
+    input {
+        width: 8rem;
+    }
+}
