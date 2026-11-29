@@ -6,6 +6,12 @@ on:
       runs-on:
         required: true
         type: string
+      test:
+        required: true
+        type: boolean
+      filename-arch:
+        required: true
+        type: string
 
 env:
   CARGO_TERM_COLOR: always
@@ -14,6 +20,7 @@ env:
 jobs:
   test: 
     runs-on: ${{ inputs.runs-on }}
+    if: ${{ inputs.test }}
     steps:
       - uses: actions/checkout@v6
       - name: Build tests
@@ -26,7 +33,10 @@ jobs:
       - uses: actions/checkout@v6
       - name: Build
         run: cargo build --verbose $CARGO_FLAGS -p web
+      - name: Rename output binary
+        run: mv target/release/web "web-linux-${{ inputs.filename-arch }}"
       - uses: actions/upload-artifact@v7
         with:
-          path: target/release/web
+          name: web-linux-${{ inputs.filename-arch }}
+          path: web-linux-${{ inputs.filename-arch }}
           if-no-files-found: error

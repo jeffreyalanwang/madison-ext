@@ -6,7 +6,9 @@ on:
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: true
-
+permissions:
+  contents: write
+  
 jobs:
 
   binary:
@@ -16,16 +18,21 @@ jobs:
         include:
           - runs-on: ubuntu-26.04
             test: true
+            filename-arch: amd64
           - runs-on: ubuntu-26.04-arm
             test: false
+            filename-arch: aarch64
     with:
       runs-on: ${{ matrix.runs-on }}
       test: ${{ matrix.test }}
+      filename-arch: ${{ matrix.filename-arch }}
   
   web:
     uses: $/.github/workflows/web.yml
     with:
       runs-on: ubuntu-26.04-arm
+      test: true
+      filename-arch: aarch64
 
   release:
     runs-on: ubuntu-latest
@@ -33,20 +40,22 @@ jobs:
       - binary
       - web
     env:
-      TAG: ${{ github.sha }}
+      TAG: ${{ github.run_number }}
     steps:
       - name: Create Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create --draft "$TAG" --title "$TAG" 
+        run: gh release create --draft "$TAG" --notes "${{ github.sha }}" 
       - id: download
         uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
       - name: Attach Artifacts to Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$TAG" "${{ steps.download.outputs.download-path }}"
+        run: gh release upload "$TAG" "${{ steps.download.outputs.download-path }}"/*
       - name: Publish Release
         env:
           GH_TOKEN: ${{ github.token }}
