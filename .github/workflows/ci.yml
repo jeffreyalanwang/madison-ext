@@ -8,6 +8,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+
   binary:
     uses: $/.github/workflows/binary.yml
     strategy:
@@ -20,7 +21,40 @@ jobs:
     with:
       runs-on: ${{ matrix.runs-on }}
       test: ${{ matrix.test }}
+  
   web:
     uses: $/.github/workflows/web.yml
     with:
       runs-on: ubuntu-26.04-arm
+
+  release:
+    runs-on: ubuntu-latest
+    needs:
+      - binary
+      - web
+    env:
+      TAG: ${{ github.sha }}
+    steps:
+      - name: Create Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create --draft "$TAG" --title "$TAG" 
+      - id: download
+        uses: actions/download-artifact@v8
+      - name: Attach Artifacts to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" "${{ steps.download.outputs.download-path }}"
+      - name: Publish Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "$TAG" --draft=false
+      - uses: eregon/keep-last-n-releases@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          n: 3
+          remove_tags_without_release: true
