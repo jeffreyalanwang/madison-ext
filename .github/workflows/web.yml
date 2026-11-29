@@ -3,9 +3,6 @@ name: Build web server binary
 on: 
   workflow_call:
     inputs:
-      build-target:
-        required: true
-        type: string
       runs-on:
         required: true
         type: string
@@ -13,10 +10,6 @@ on:
 env:
   CARGO_TERM_COLOR: always
   CARGO_FLAGS: --release
-  CARGO_BUILD_TARGET: ${{ inputs.build-target }}
-defaults:
-  run:
-    working-directory: crates/web/
 
 jobs:
   test: 
@@ -24,15 +17,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Build tests
-        run: cargo test --verbose $CARGO_FLAGS --no-run
+        run: cargo test --verbose $CARGO_FLAGS -p web --no-run
       - name: Run tests
-        run: cargo test --verbose $CARGO_FLAGS
+        run: cargo test --verbose $CARGO_FLAGS -p web
   build:
     runs-on: ${{ inputs.runs-on }}
     steps:
       - uses: actions/checkout@v6
       - name: Build
-        run: cargo build --verbose $CARGO_FLAGS
+        run: cargo build --verbose $CARGO_FLAGS -p web
       - uses: actions/upload-artifact@v7
         with:
-          path: target/release/${{ inputs.build-target }}
+          path: target/release/web
+          if-no-files-found: error

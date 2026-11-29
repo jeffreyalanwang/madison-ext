@@ -3,21 +3,21 @@ name: Build madison_ext binary
 on: 
   workflow_call:
     inputs:
-      build-target:
-        required: true
-        type: string
       runs-on:
         required: true
         type: string
+      test:
+        required: true
+        type: boolean
 
 env:
   CARGO_TERM_COLOR: always
   CARGO_FLAGS: --release
-  CARGO_BUILD_TARGET: ${{ inputs.build-target }}
 
 jobs:
   test:
     runs-on: ${{ inputs.runs-on }}
+    if: ${{ inputs.test }}
     steps:
       - uses: actions/checkout@v6
       - name: Build tests
@@ -29,7 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Build
-        run: cargo build --verbose $CARGO_FLAGS
+        run: cargo build --verbose $CARGO_FLAGS --bin=madison-ext --features=bin-deps,suggest
       - uses: actions/upload-artifact@v7
         with:
-          path: target/release/${{ inputs.build-target }}
+          path: target/release/madison-ext
+          if-no-files-found: error

@@ -14,14 +14,13 @@ jobs:
       matrix:
         include:
           - runs-on: ubuntu-26.04
-            build-target: x86_64-unknown-linux-gnu
+            test: true
           - runs-on: ubuntu-26.04-arm
-            build-target: aarch64-unknown-linux-gnu
+            test: false
     with:
       runs-on: ${{ matrix.runs-on }}
-      build-target: ${{ matrix.build-target }}
+      test: ${{ matrix.test }}
   web:
     uses: $/.github/workflows/web.yml
     with:
       runs-on: ubuntu-26.04-arm
-      build-target: aarch64-unknown-linux-gnu
