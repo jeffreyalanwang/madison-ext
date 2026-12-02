@@ -1,7 +1,7 @@
 import { FiltersState, type CollectionCoords } from "./FiltersState.ts"
 import { ReplacesOnLoad } from "./ReplacesOnLoad.ts"
 
-const BAD_URL_MESSAGE = "This URL doesn't point to a valid APT repository."
+const BAD_URL_MESSAGE = "Couldn't fetch APT repository details from this URL."
 
 function prependTime(message: string, time: Date) {
     return `[${time.toLocaleTimeString()}] ${message}`

@@ -19,7 +19,7 @@ pub fn app(env: madison_ext::Env) -> Router {
 #[axum::debug_handler]
 async fn query(
     State(env): State<Arc<madison_ext::Env>>,
-    QueryArgs(args): QueryArgs
+    QueryArgs(args): QueryArgs,
 ) -> Result<Json<Vec<Deb822Document>>, StatusCode> {
     match madison_ext::run(&env, args).await {
         Ok(r) => Ok(Json(r)),
@@ -33,7 +33,7 @@ async fn query(
 #[axum::debug_handler]
 async fn suggest(
     State(env): State<Arc<madison_ext::Env>>,
-    SuggestArgs(args, suggest): SuggestArgs
+    SuggestArgs(args, suggest): SuggestArgs,
 ) -> Result<Json<Vec<String>>, StatusCode> {
     match madison_ext::suggest::<true>(&env, args, suggest).await {
         Ok(r) => Ok(Json(r)),

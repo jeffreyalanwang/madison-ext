@@ -1,7 +1,9 @@
 
 mod common;
 
-use madison_ext::{Args, SuggestibleField, run, suggest};
+use std::sync::atomic::Ordering;
+
+use madison_ext::{Args, SuggestibleField, collection_coords, run, suggest};
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
 
@@ -16,7 +18,7 @@ async fn suggest_url_from_cache() {
 
     // Populate the repo index cache.
     let args = Args {
-        url: TEST_QUERY_URL.to_string(),
+        url: test.transform_url(TEST_QUERY_URL).to_string(),
         sca: CollectionFilter::default(),
         packages: PackageFilter::default(),
     };
@@ -41,7 +43,29 @@ async fn suggest_url_from_cache() {
     };
 
     assert_eq!(
-        suggestion, TEST_RESOLVED_URL,
+        suggestion, test.transform_url(TEST_RESOLVED_URL).as_ref(),
         "expected the cached repo URL to be suggested, got {suggestion:?}",
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[test_log::test]
+async fn suggest_with_fetch() {
+    let test = LocalMirrorTestEnv::set_up().await;
+
+    // Execute
+    let suggestions = suggest::<true>(
+        &test.run_env,
+        Args {
+            url: test.transform_url(TEST_QUERY_URL).to_string(),
+            sca: CollectionFilter::default(),
+            packages: PackageFilter::default(),
+        },
+        SuggestibleField::Sca(collection_coords::SuggestibleField::Suite("stabl".to_string())),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(suggestions, vec!["stable"]);
+    assert_eq!(test.served.load(Ordering::SeqCst), 1, "Should not have served package index files")
 }
