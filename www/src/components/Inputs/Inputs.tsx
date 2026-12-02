@@ -6,6 +6,7 @@ import { StateAndSetter } from "../../state/StateAndSetter.ts"
 import { FiltersPanel } from "../FiltersPanel"
 import { IconButton } from '../IconButton'
 import "./Inputs.css"
+import { suggestPackageName } from "../../data/index.ts"
 
 export interface InputsSubmitEvents {
     onSubmitRepositoryUrl: () => void
@@ -17,23 +18,9 @@ interface InputsProps extends InputsSubmitEvents {
     readonly filters: ReplacesOnLoad<StateAndSetter<FiltersState>>
 }
 
-function shouldAllowSearch(loading: boolean, value: FiltersState | null) {
-    if (loading) return false
-    if (value === null) return false
-
-    const { matchAny, matchPackages, collectionFilters } = value
-
-    // Specify matchAny or matchPackages
-    if (!matchAny && (!matchPackages ||
-        matchPackages.filter(x => x.trim()).length === 0
-    )) return false
-
-    // Ensure at no checkbox group is entirely unchecked
-    for (const { checkboxSelections } of collectionFilters) {
-        if (checkboxSelections.values().every(selected => !selected)) return false
-    }
-
-    return true
+function shouldAllowSearch(filters: ReplacesOnLoad<StateAndSetter<FiltersState>>) {
+    if (filters.loading || filters.value === null) return false
+    return filters.value.state.allFiltersHaveValue
 }
 
 export function Inputs({
@@ -69,10 +56,20 @@ export function Inputs({
                 <fieldset className='filters'>
                     <legend>Filters</legend>
                     <LoadingIndicator enabled={filters.loading} />
-                    {filters.value && <FiltersPanel {...filters.value} />}
+                    {filters.value && 
+                        <FiltersPanel 
+                            {...filters.value} 
+                            getSuggestions={async (i, signal) => {
+                                const url = URL.parse(repositoryUrl.state)
+                                const take_filters = !filters.loading && filters.value?.state
+                                if (!url || !take_filters) return []
+                                return suggestPackageName(url, i, take_filters, signal)
+                            }}
+                        />
+                    }
                 </fieldset>
             }
-            {shouldAllowSearch(filters.loading, filters.value && filters.value.state) &&
+            {shouldAllowSearch(filters) &&
                 <button onClick={onSearch}>
                     <Search/>
                 </button>

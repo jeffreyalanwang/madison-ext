@@ -40,7 +40,8 @@ impl Query<'_> {
 
     pub fn take_bool(&mut self, key: &str) -> bool {
         let Some(value) = self.take(key).last() else { return false };
-        !(value.eq_ignore_ascii_case("false") || value.eq_ignore_ascii_case("no"))
+        let is_negative = value.eq_ignore_ascii_case("false") || value.eq_ignore_ascii_case("no");
+        !is_negative
     }
 }
 

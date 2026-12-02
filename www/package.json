@@ -7,32 +7,21 @@
     "dev": "vite --host",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "preview": "vite preview",
-    "test": "vitest"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@material-symbols-svg/react": "^0.15.0",
-    "@react-buddy/ide-toolbox": "^2.5.0",
-    "@std/streams": "npm:@jsr/std__streams@^1.2.0",
-    "ix": "^7.0.0",
-    "jsdom": "^29.1.1",
-    "oxfmt": "^0.72.0",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "strfi": "^1.0.0"
+    "react-dom": "^19.2.8"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
-    "@vitest/coverage-v8": "^5.0.4",
-    "@vitest/web-worker": "^5.0.4",
-    "outdent": "^0.8.0",
-    "oxlint": "^1.81.0",
-    "react-devtools": "^8.0.0",
+    "oxfmt": "^0.72.0",
+    "oxlint": "^1.96.0",
     "typescript": "~6.0.2",
-    "vite": "^8.3.0",
-    "vitest": "^5.0.4"
+    "vite": "^8.3.0"
   }
 }

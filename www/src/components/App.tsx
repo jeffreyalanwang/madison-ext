@@ -1,18 +1,54 @@
 import "./App.css"
 import { AppState } from "../state"
-import { Inputs, type InputsSubmitEvents } from "./Inputs"
+import { Inputs } from "./Inputs"
 import { Hero } from "./Hero"
 import { PackageDetailList } from "./PackageDetailList"
 import { LoadingIndicator } from "./LoadingIndicator"
 import { StateAndSetter } from "../state/StateAndSetter.ts"
 import { Close } from "@material-symbols-svg/react"
+import * as data from "../data/index.ts"
+import { useState } from "react"
+import { deduplicatingCallback, useSingleBy, useUpdatedRef } from "../data/behavior.tsx"
 
-export function App({
-    state: { errorMessage, repositoryUrl, filters, searchResults },
-    setState,
-    onSubmitRepositoryUrl,
-    onSearch,
-}: StateAndSetter<AppState> & InputsSubmitEvents) {
+export function App() {
+    const [state, setState] = useState(() => new AppState())
+    const appStateRef = useUpdatedRef(state)
+    
+    const onSubmitRepositoryUrl = useSingleBy(() => deduplicatingCallback(async signal => {
+        const appState = appStateRef.current
+        const url = URL.parse(appState.repositoryUrl)
+        if (!url) return
+
+        setState(prev => prev.withStartedLoadingFilters())
+        try {
+            const loaded = await data.loadCollections(url, signal)
+            setState(prev => prev.withLoadedFilters(loaded))
+        } catch (e) {
+            console.error(e)
+            setState(prev => prev.withLoadedFiltersToNull())
+        }
+    }))
+    const onSearch = useSingleBy(() => deduplicatingCallback(async signal => {
+        const appState = appStateRef.current
+        const url = URL.parse(appState.repositoryUrl)
+        const filters = appState.filters.value
+        if (!url || !filters) return
+        
+        setState(prev => prev.withStartedLoadingSearchResults())
+        try {
+            const loaded = await data.query(url, filters, signal)
+            setState(prev => prev.withLoadedSearchResults(loaded))
+        } catch (e: any) {
+            console.error(e)
+            setState(prev => prev.withErrorMessage(e.toString()))
+        }
+    }))
+
+    const {
+        errorMessage, 
+        repositoryUrl, filters,
+        searchResults,
+    } = state
     return <div className='panes-container'>
         <section className="input">
             <Hero/>

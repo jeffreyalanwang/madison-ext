@@ -35,6 +35,13 @@ function callIfFunction<T, A>(ssa: T | Selector<A, T>, arg: A): T {
     }
 }
 
+/**
+ * Returns a SetStateAction callback.
+ * @param updateParent 
+ * @param getChild 
+ * @param copyParentWithChild 
+ * @returns 
+ */
 function childSsaCallback<P, T>(
     updateParent: React.Dispatch<React.SetStateAction<P>>,
     getChild: T | Selector<P, T>,

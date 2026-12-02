@@ -1,10 +1,14 @@
-import React from "react"
+import { type DetailedHTMLProps, type InputHTMLAttributes, type ReactNode } from "react"
 import "./HoverActionInputField.css"
+
+interface HoverActionInputFieldProps extends DetailedHTMLProps<InputHTMLAttributes<HTMLInputElement>, HTMLInputElement> {
+    children: ReactNode
+}
 
 export function HoverActionInputField({
     children,
     ...inputFieldProps
-}: React.DetailedHTMLProps<React.InputHTMLAttributes<HTMLInputElement>, HTMLInputElement>) {
+}: HoverActionInputFieldProps) {
     return <div className='container'>
         <input {...inputFieldProps} className='input-field' />
         <div className='action-container'>

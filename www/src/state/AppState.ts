@@ -1,5 +1,4 @@
-import type { AptCollectionIdentifier, Package } from "../../aptRepositoryService/types"
-import { FiltersState } from "./FiltersState.ts"
+import { FiltersState, type CollectionCoords } from "./FiltersState.ts"
 import { ReplacesOnLoad } from "./ReplacesOnLoad.ts"
 
 const BAD_URL_MESSAGE = "This URL doesn't point to a valid APT repository."
@@ -15,7 +14,7 @@ export class AppState {
     readonly errorMessage: null | string = null
     readonly repositoryUrl: string = ''
     readonly filters = new ReplacesOnLoad<FiltersState>()
-    readonly searchResults = new ReplacesOnLoad<ReadonlyArray<Readonly<Package>>>()
+    readonly searchResults = new ReplacesOnLoad<readonly Record<string, any>[]>()
 
     /**
      * Copy the entire object with a new value for the error message.
@@ -24,7 +23,7 @@ export class AppState {
      */
     withErrorMessage(message: string, time: Date = new Date()): this {
         return {
-            __proto__: AppState.prototype,
+            __proto__: Object.getPrototypeOf(this),
             ...this,
             errorMessage: prependTime(message, time),
         }
@@ -32,7 +31,7 @@ export class AppState {
 
     withClearedErrorMessage() {
         return {
-            __proto__: AppState.prototype,
+            __proto__: Object.getPrototypeOf(this),
             ...this,
             errorMessage: null,
         }
@@ -40,13 +39,13 @@ export class AppState {
 
     withRepositoryUrl(url: string) {
         return {
-            __proto__: AppState.prototype,
+            __proto__: Object.getPrototypeOf(this),
             ...this,
             repositoryUrl: url,
         }
     }
 
-    withStartedLoadingRepositoryCollections() {
+    withStartedLoadingFilters() {
         return {
             __proto__: AppState.prototype,
             ...this,
@@ -55,7 +54,7 @@ export class AppState {
         }
     }
 
-    withLoadedRepositoryCollectionsToNull() {
+    withLoadedFiltersToNull() {
         return {
             __proto__: AppState.prototype,
             ...this,
@@ -64,7 +63,7 @@ export class AppState {
         }
     }
 
-    withLoadedRepositoryCollections(collections: AptCollectionIdentifier[]) {
+    withLoadedFilters(collections: CollectionCoords<string[]>) {
         return {
             __proto__: AppState.prototype,
             ...this,
@@ -88,7 +87,7 @@ export class AppState {
         }
     }
 
-    withLoadedSearchResults(searchResults: Package[]) {
+    withLoadedSearchResults(searchResults: readonly Record<string, any>[]) {
         return {
             __proto__: AppState.prototype,
             ...this,

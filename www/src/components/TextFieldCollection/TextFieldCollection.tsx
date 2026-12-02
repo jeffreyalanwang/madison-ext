@@ -1,0 +1,107 @@
+import { Add, Close } from "@material-symbols-svg/react"
+import { StateAndSetter } from "../../state/StateAndSetter.ts"
+import { HoverActionInputField } from "../HoverActionInputField"
+import { IconButton } from "../IconButton"
+import './TextFieldCollection.css'
+import { useId, useState } from "react"
+import type { KeyedArray } from "../../state/KeyedArray.ts"
+import { debouncedCallback, useSingleBy } from "../../data/behavior.tsx"
+
+export interface TextFieldCollectionInputEvents {
+    /**
+     * Will be debounced + deduplicated internally by `TextFieldCollection`.
+     * @param index 
+     * @param signal 
+     * @returns 
+     */
+    getSuggestions: (index: number, signal: AbortSignal) => Promise<string[]>
+}
+
+interface TextFieldCollectionProps extends StateAndSetter<KeyedArray<string>>, TextFieldCollectionInputEvents {
+    placeholder?: string
+}
+
+export function TextFieldCollection({ 
+    state, setState, 
+    getSuggestions,
+    placeholder,
+}: TextFieldCollectionProps) {
+    const firstEmptyIdx = state.entries.findIndex(([_key, text]) => !text)
+
+    return <div className='items-container'>
+        {state.entries.map(([key, text], i) => 
+            <SingleTextField
+                key={key}
+                {...StateAndSetter.child(
+                    setState,
+                    text,
+                    (p, c) => p.toSpliced(i, 1, c)
+                )}
+                placeholder={i === firstEmptyIdx ? placeholder : undefined}
+                autoFocus={i > 1} // do not autofocus the first one, which is there on page load
+                onRemove={() => setState(state => state.toSpliced(i, 1))}
+                getSuggestions={signal => getSuggestions(i, signal)}
+            />
+        )}
+        <IconButton
+            onClick={() => setState(state =>
+                state.toSpliced(state.length, 0, "")
+            )}
+        >
+            <Add/>
+        </IconButton>
+    </div>
+}
+
+interface SingleTextField extends StateAndSetter<string> {
+    onRemove: () => void
+    getSuggestions: (signal: AbortSignal) => Promise<string[]>
+    placeholder?: string
+    autoFocus: boolean
+}
+
+function SingleTextField({ 
+    state, setState, 
+    getSuggestions, onRemove, 
+    placeholder, autoFocus,
+}: SingleTextField) {
+    const id = useId()
+    const [suggestions, setSuggestions] = useState<readonly string[]>()
+
+    const updateSuggestionsCallback = useSingleBy(() => debouncedCallback(
+        signal => getSuggestions(signal).then(setSuggestions)
+    ))
+
+    return <>
+        <HoverActionInputField
+            type="text"
+            placeholder={placeholder}
+            autoFocus={autoFocus}
+
+            value={state}
+            onChange={ev => {
+                setState(ev.target.value)
+                updateSuggestionsCallback()
+            }}
+
+            list={`${id}-list`}
+            onFocus={updateSuggestionsCallback}
+            onBlur={() => updateSuggestionsCallback.cancel()}
+        >
+            {state.length > 1 &&
+                <Close onClick={onRemove} />
+            }
+        </HoverActionInputField>
+        <datalist
+            id={`${id}-list`}
+        >
+            {suggestions && suggestions.map((suggestion, i) =>
+                <option 
+                    key={i}
+                >
+                    {suggestion}
+                </option>
+            )}
+        </datalist>
+    </>
+}

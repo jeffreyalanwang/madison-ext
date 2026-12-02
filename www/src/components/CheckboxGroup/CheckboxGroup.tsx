@@ -1,22 +1,27 @@
-import type { CheckboxGroupUiState } from "../../state/CheckboxGroupUiState.ts"
+import type { MultiSelectState } from "../../state/MultiSelectState.ts"
 import type { StateAndSetter } from "../../state/StateAndSetter.ts"
 import "./CheckboxGroup.css"
 
+interface CheckboxGroupProps extends StateAndSetter<MultiSelectState> {
+    groupName: string
+}
+
 export function CheckboxGroup({
-    state: { groupName, checkboxSelections },
+    groupName,
+    state: { map },
     setState,
-}: StateAndSetter<CheckboxGroupUiState>) {
+}: CheckboxGroupProps) {
     return (
         <fieldset className="checkbox-group">
             <legend>{groupName}</legend>
-            {checkboxSelections.entries().map(([optionName, isChecked]) => (
+            {map.entries().map(([optionName, isChecked]) => (
                 <label key={optionName}>
                     <input
                         name={optionName}
                         type="checkbox"
                         checked={isChecked}
                         onChange={(ev) =>
-                            setState((state) => state.withSelection(optionName, ev.target.checked))
+                            setState((state) => state.with(optionName, ev.target.checked))
                         }
                     />
                     <span>{optionName === undefined ? '[undefined]' : optionName}</span>
