@@ -20,7 +20,7 @@
         display: block;
         overflow-x: auto;
         scrollbar-width: thin;
-        &not(:hover) {
+        &:not(:hover) {
             scrollbar-color: var(--tint);
             &::-webkit-scrollbar-button {
                 color: transparent;

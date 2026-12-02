@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import type { Package } from "../../../aptRepositoryService/types"
+import { type Package } from "../../state/AppState"
 import "./PackageDetailList.css"
 
 function packageToData(obj: Package) {
@@ -37,10 +37,10 @@ function Package({ pkg }: { pkg: Package }) {
 export function PackageDetailList({ packages }: { packages: readonly Package[] }) {
     return (
         <div className="package-detail-list">
-            {packages.map(pkg => (
+            {packages.map((pkg, i) => (
                 <Package
                     pkg={pkg}
-                    key={pkg.Package}
+                    key={i}
                 />
             ))}
         </div>

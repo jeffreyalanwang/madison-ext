@@ -7,6 +7,12 @@ function prependTime(message: string, time: Date) {
     return `[${time.toLocaleTimeString()}] ${message}`
 }
 
+// In the future, this interface might be extended
+// to list specific keys
+export interface Package {
+    [key: string]: string | ReadonlyArray<readonly string[]>
+}
+
 /**
  * State of the App on the UI thread.
  */
@@ -14,7 +20,7 @@ export class AppState {
     readonly errorMessage: null | string = null
     readonly repositoryUrl: string = ''
     readonly filters = new ReplacesOnLoad<FiltersState>()
-    readonly searchResults = new ReplacesOnLoad<readonly Record<string, any>[]>()
+    readonly searchResults = new ReplacesOnLoad<readonly Package[]>()
 
     /**
      * Copy the entire object with a new value for the error message.
@@ -87,7 +93,7 @@ export class AppState {
         }
     }
 
-    withLoadedSearchResults(searchResults: readonly Record<string, any>[]) {
+    withLoadedSearchResults(searchResults: readonly Package[]) {
         return {
             __proto__: AppState.prototype,
             ...this,
