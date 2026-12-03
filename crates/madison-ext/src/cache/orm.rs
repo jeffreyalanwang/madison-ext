@@ -232,7 +232,7 @@ pub mod package_index_ref {
             Ok(Self {
                 hash: row.try_get_nullable(pre, Column::Hash.as_str())?,
                 url: {
-                    let s = row.try_get_nullable(pre, Column::Hash.as_str())?;
+                    let s = row.try_get_nullable(pre, Column::Url.as_str())?;
                     parse_db_string_to_url(s)?
                 },
             })
