@@ -13,37 +13,43 @@ use crate::consts::DISTS_WITH_TRAILING_SLASH;
 use crate::deb822_transform::release::ReleaseFileRef;
 use crate::http;
 use crate::http::repository::RepositoryFetchData;
-use sea_orm::TransactionTrait;
+use sea_orm::{QueryTrait, TransactionTrait};
 use sea_orm::prelude::*;
 use sea_orm::sea_query::{BinOper, Func};
 use sea_orm::{
     ConnectionTrait, DatabaseTransaction, EntityTrait, ExprTrait, QueryFilter,
-    QueryOrder,
+    QueryOrder, QuerySelect
 };
 use sea_orm::{DbErr, DeleteResult};
 use url::Url;
 
-/// Caller must limit to first result.
 /// [`query_url`] is matched fuzzily.
 fn repository_query<T>(stmt: T, query_url: &Url) -> T
 where
     T: QueryFilter + QueryOrder,
-{    
+{
+    let query = orm::repository::Entity::find()
+        .select_only().column(orm::repository::Column::Url)
+        .filter(
+            Expr::val(
+                query_url.join(DISTS_WITH_TRAILING_SLASH).unwrap().as_str()
+            ).binary(
+                BinOper::Like,
+                orm::repository::Column::Url.into_expr().binary(
+                    BinOper::Custom("||"),
+                    "%", 
+                ),
+            )
+        )
+        .order_by_desc(
+            Func::char_length(
+                orm::repository::Column::Url.into_expr()
+            )
+        )
+        .limit(1)
+        .into_query();
     stmt.filter(
-        Expr::val(
-            query_url.join(DISTS_WITH_TRAILING_SLASH).unwrap().as_str()
-        ).binary(
-            BinOper::Like,
-            Expr::col(orm::repository::Column::Url).binary(
-                BinOper::Custom("||"),
-                "%", 
-            ),
-        )
-    )
-    .order_by_desc(
-        Func::char_length(
-            Expr::col(orm::repository::Column::Url)
-        )
+        orm::repository::Column::Url.in_subquery(query)
     )
 }
 
@@ -52,11 +58,13 @@ async fn query_package_index_refs(
     db: &impl ConnectionTrait,
     query_url: &Url,
 ) -> Result<Vec<ReleaseFileRef>, DbErr> {
-    use sea_orm::{JoinType, QuerySelect};
+    use sea_orm::JoinType;
 
     repository_query(orm::repository::Entity::find(), query_url)
-        .limit(1)
-        .join(JoinType::LeftJoin, orm::repository::Relation::Release.def())
+        .join(
+            JoinType::LeftJoin, 
+            orm::repository::Relation::Release.def(),
+        )
         .join(
             JoinType::LeftJoin,
             orm::release::Relation::PackageIndexRef.def(),
@@ -202,10 +210,51 @@ pub async fn get_or_update(
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
     use super::*;
     use crate::cache::env::{DbTrait, Env};
 
     const QUERY_URL: &str = "https://deb.debian.org/debian/dists/trixie/main/binary-amd64/";
+
+    #[cfg(feature = "suggest")]
+    #[tokio::test]
+    #[test_log::test]
+    async fn test_query_package_index_refs_uninitialized() {
+        let (env, _guard) = Env::auto_id_test().await;
+        let url = Url::parse(QUERY_URL).unwrap();
+
+        let from_cached = query_package_index_refs(&env.db(), &url).await.unwrap();
+        assert!(from_cached.is_empty());
+    }
+
+    #[cfg(feature = "suggest")]
+    #[tokio::test]
+    #[test_log::test]
+    async fn test_query_package_index_refs_cache_hit() {
+        let (env, _guard) = Env::auto_id_test().await;
+        let url = Url::parse(QUERY_URL).unwrap();
+
+        // Call once to populate cache
+        let result1 = update_from_scratch(&env.db(), &url).await.unwrap();
+        assert_matches!(result1, None);
+        
+        // Ensure second call succeeds with cached value
+        let file_refs = query_package_index_refs(&env.db(), &url).await.unwrap();
+        assert!(file_refs.len() > 1250);
+    }
+
+    #[cfg(feature = "suggest")]
+    #[tokio::test]
+    #[test_log::test]
+    async fn test_get_or_fetch_uninitialized() {
+        let (env, _guard) = Env::auto_id_test().await;
+        let url = Url::parse(QUERY_URL).unwrap();
+        let txn = env.db().begin().await.unwrap();
+
+        let x = get_or_fetch(&txn, &url).await.unwrap();
+        txn.commit().await.unwrap();
+        assert_matches!(x, None);
+    }
 
     /// Create a fresh environment, 
     /// populate it with a query that updates the database (so returns None),
@@ -215,16 +264,16 @@ mod tests {
     async fn test_get_or_update_cache_hit() {
         let query_url = QUERY_URL.parse().unwrap();
         let (env, _guard) = Env::auto_id_test().await;
-        let txn = env.txn().await.unwrap();
-
+        
         // Call once to populate cache
-        let result_1 = update_from_scratch(&txn, &query_url).await.unwrap();
-        assert!(result_1.is_none(), "{result_1:#?}");
-
+        let result_1 = update_from_scratch(&env.db(), &query_url).await.unwrap();
+        assert_matches!(result_1, None);
+        
         // Ensure second call succeeds with cached value
+        let txn = env.txn().await.unwrap();
         let result_2 = get_or_update(&txn, &query_url).await.unwrap();
-        assert!(result_2.is_some());
         log::info!("{result_2:#?}");
+        assert_matches!(result_2, Some(v) if v.len() > 1250);
     }
 
     #[tokio::test]
@@ -232,21 +281,14 @@ mod tests {
     async fn test_repository_query_cache_hit() {
         let query_url = QUERY_URL.parse().unwrap();
         let (env, _guard) = Env::auto_id_test().await;
-        let txn = env.txn().await.unwrap();
-
-        let result_0 = repository_query(orm::repository::Entity::find(), &query_url)
-            .one(&txn)
-            .await.unwrap();
-
-        assert!(result_0.is_none(), "{result_0:#?}");
 
         // Call once to populate cache
-        let result_1 = update_from_scratch(&txn, &query_url).await.unwrap();
-        assert!(result_1.is_none(), "{result_1:#?}");
+        let result_1 = update_from_scratch(&env.db(), &query_url).await.unwrap();
+        assert_matches!(result_1, None);
 
         // Check the cache is considered to be populated
         let result_2 = repository_query(orm::repository::Entity::find(), &query_url)
-            .one(&txn)
+            .one(&env.txn().await.unwrap())
             .await.unwrap();
 
         assert!(result_2.is_some());
@@ -257,14 +299,25 @@ mod tests {
     async fn test_update_from_scratch_populates_database() {
         let query_url = QUERY_URL.parse().unwrap();
         let (env, _guard) = Env::auto_id_test().await;
-        let txn = env.txn().await.unwrap();
 
-        let result = update_from_scratch(&txn, &query_url).await.unwrap();
-        assert!(result.is_none(), "expected repository data to be fetched: {result:#?}");
+        // Make sure the repository starts empty
+        let result_0 = repository_query(orm::repository::Entity::find(), &query_url)
+            .one(&env.db())
+            .await.unwrap();
+        assert_matches!(result_0, None);
+
+        // Execute
+        let result_1 = update_from_scratch(&env.db(), &query_url).await.unwrap();
+        assert_matches!(result_1, None);
 
         // Assert that the database now contains data in each of the 3 tables.
-        assert!(orm::repository::Entity::find().one(&txn).await.unwrap().is_some());
-        assert!(orm::release::Entity::find().one(&txn).await.unwrap().is_some());
-        assert!(orm::package_index_ref::Entity::find().one(&txn).await.unwrap().is_some());
+        assert!(orm::repository::Entity::find().one(&env.db()).await.unwrap().is_some());
+        assert!(orm::release::Entity::find().one(&env.db()).await.unwrap().is_some());
+        assert!(orm::package_index_ref::Entity::find().one(&env.db()).await.unwrap().is_some());
+
+        // Assert that the expected amount of data is contained in each of the 3 tables.
+        assert_eq!(orm::repository::Entity::find().count(&env.db()).await.unwrap(), 1);
+        assert!(orm::release::Entity::find().count(&env.db()).await.unwrap() > 35);
+        assert!(orm::package_index_ref::Entity::find().count(&env.db()).await.unwrap() > 1250);
     }
 }
