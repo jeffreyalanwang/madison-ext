@@ -35,17 +35,21 @@ export function TextFieldCollection({
                 {...StateAndSetter.child(
                     setState,
                     text,
-                    (p, c) => p.toSpliced(i, 1, c)
+                    (p, c) => p.replacing(i, c)
                 )}
                 placeholder={i === firstEmptyIdx ? placeholder : undefined}
                 autoFocus={i > 1} // do not autofocus the first one, which is there on page load
-                onRemove={() => setState(state => state.toSpliced(i, 1))}
+                onRemove={
+                    state.length > 1 
+                    ? () => setState(state => state.toSpliced(i, 1)) 
+                    : undefined
+                }
                 getSuggestions={signal => getSuggestions(i, signal)}
             />
         )}
         <IconButton
             onClick={() => setState(state =>
-                state.toSpliced(state.length, 0, "")
+                state.concat("")
             )}
         >
             <Add/>
@@ -54,7 +58,10 @@ export function TextFieldCollection({
 }
 
 interface SingleTextField extends StateAndSetter<string> {
-    onRemove: () => void
+    /**
+     * If not specified, no remove button is shown.
+     */
+    onRemove?: () => void
     getSuggestions: (signal: AbortSignal) => Promise<string[]>
     placeholder?: string
     autoFocus: boolean
@@ -68,13 +75,14 @@ function SingleTextField({
     const id = useId()
     const [suggestions, setSuggestions] = useState<readonly string[]>()
 
-    const updateSuggestionsCallback = useSingleBy(() => debouncedCallback(
-        signal => getSuggestions(signal).then(setSuggestions)
-    ))
+    const updateSuggestionsCallback = useSingleBy(() => debouncedCallback(signal => {
+        getSuggestions(signal).then(setSuggestions)
+    }))
 
     return <>
         <HoverActionInputField
             type="text"
+            name="package-name"
             placeholder={placeholder}
             autoFocus={autoFocus}
 
@@ -88,7 +96,7 @@ function SingleTextField({
             onFocus={updateSuggestionsCallback}
             onBlur={() => updateSuggestionsCallback.cancel()}
         >
-            {state.length > 1 &&
+            {onRemove &&
                 <Close onClick={onRemove} />
             }
         </HoverActionInputField>

@@ -15,32 +15,31 @@ export function FiltersPanel({
     setState,
     getSuggestions
 }: FiltersPanelProps) {
-    return <div className='filters-panel-items'>
-        <div className='package-options'>
-            <p>Find packages by name</p>
-            <div className='expanded-options'>
-                <TextFieldCollection
-                    {...StateAndSetter.child(
-                        setState,
-                        packageNames,
-                        (p, c) => p.withPackageNames(c),
-                    )}
-                    placeholder='e.g. bash-completion'
-                    getSuggestions={getSuggestions}
-                />
-            </div>
-
-            <label>
+    return <>
+        <fieldset className="package-options">
+            <legend>Find packages by name</legend>
+            <TextFieldCollection
+                {...StateAndSetter.child(
+                    setState,
+                    packageNames,
+                    (p, c) => p.withPackageNames(c),
+                )}
+                placeholder='e.g. bash-completion'
+                getSuggestions={getSuggestions}
+            />
+            <div>
                 <input
-                    type="checkbox" name="source-and-binary"
+                    type="checkbox" id="source-and-binary" name="source-and-binary"
                     checked={sourceAndBinary}
                     onChange={ev => setState(state => 
                         state.withSourceAndBinary(ev.target.checked)
                     )}
-                />
-                Source and binary
-            </label>
-        </div>
+                    />
+                <label htmlFor="source-and-binary">
+                    Source and binary
+                </label>
+            </div>
+        </fieldset>
 
         <div className='checkbox-groups'>
             <CheckboxGroup
@@ -68,5 +67,5 @@ export function FiltersPanel({
                 )}
             />
         </div>
-    </div>
+    </>
 }

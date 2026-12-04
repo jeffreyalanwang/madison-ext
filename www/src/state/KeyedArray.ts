@@ -26,20 +26,36 @@ export class KeyedArray<T> {
     }
 
     /**
-     * Copies an array and removes elements while, if necessary, inserting new elements in their place, returning the remaining elements.
-     * @param start The zero-based location in the array from which to start removing elements.
-     * @param deleteCount The number of elements to remove.
-     * @param items Elements to insert into the copied array in place of the deleted elements.
-     * @returns A copy of the original array with the remaining elements.
+     * Add a new item to the end of the list, with the provided value.
      */
-    toSpliced(start: number, deleteCount: number, ...items: T[]): this {
-        let nextId = this.nextId;
-        const toAdd = items.map(item => [(nextId++).toString(), item] as const);
+    concat(value: T): this {
+        const toAdd = [this.nextId.toString(), value] as const
+        const nextId = this.nextId + 1
         return {
             __proto__: Object.getPrototypeOf(this),
             ...this,
-            nextId: nextId,
-            entries: this.entries.toSpliced(start, deleteCount, ...toAdd),
-        };
+            nextId,
+            entries: [...this.entries, toAdd],
+        }
+    }
+
+    toSpliced(index: number, deleteCount: number): this {
+        return {
+            __proto__: Object.getPrototypeOf(this),
+            ...this,
+            entries: this.entries.toSpliced(index, deleteCount),
+        }
+    }
+
+    replacing(index: number, value: T): this {
+        const newEntry = [
+            this.entries[index][0],
+            value,
+        ] as const
+        return {
+            __proto__: Object.getPrototypeOf(this),
+            ...this,
+            entries: this.entries.toSpliced(index, 1, newEntry),
+        }
     }
 }

@@ -37,6 +37,11 @@ function Package({ pkg }: { pkg: Package }) {
 export function PackageDetailList({ packages }: { packages: readonly Package[] }) {
     return (
         <div className="package-detail-list">
+            {packages.length === 0 &&
+                <small id="no-packages-placeholder">
+                    No packages
+                </small>
+            }
             {packages.map((pkg, i) => (
                 <Package
                     pkg={pkg}

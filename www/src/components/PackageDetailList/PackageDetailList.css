@@ -1,12 +1,19 @@
-.package-detail-list > .package-detail {
+.package-detail-list > * {
     padding-block: 1rem;
     &:not(:last-child) {
         border-bottom: thin solid rgb(from var(--tint) r g b / .5);
     }
-
+    
     h1 {
         margin: 0;
     }
+}
+
+#no-packages-placeholder {
+    font-style: italic;
+    
+    display: block;
+    text-align: center;
 }
 
 .package-detail {

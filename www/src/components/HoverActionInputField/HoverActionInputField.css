@@ -23,7 +23,7 @@
 .action-container {
     color: var(--text);
     :hover {
-        color: color-mix(in srgb, var(--text), light-dark(black, white));
+        color: color-mix(in srgb, var(--text), light-dark(rgb(15, 15, 15), rgb(240, 240, 240)));
     }
     :active {
         color: light-dark(black, white);

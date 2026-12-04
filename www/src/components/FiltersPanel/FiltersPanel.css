@@ -1,12 +1,20 @@
-.filters-panel-items {
+.package-options {
     display: flex;
-    flex-wrap: wrap;
-    column-gap: 4rem;
-    row-gap: 1rem;
-    justify-content: space-between;
+    flex-direction: column;
+    row-gap: .25rem;
 }
 
 .checkbox-groups {
+    min-height: 5rem;
+    flex-basis: 0;
+    flex-grow: 1;
+    > .checkbox-group {
+        overflow-y: auto;
+    }
+
     display: flex;
     flex-direction: row;
+    > * {
+        flex-grow: 1;
+    }
 }

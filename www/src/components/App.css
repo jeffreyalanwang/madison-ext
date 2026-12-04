@@ -55,7 +55,7 @@
 
 section.input {
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   flex-direction: column;
   gap: 25px;
 }
