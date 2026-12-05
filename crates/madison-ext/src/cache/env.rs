@@ -60,10 +60,31 @@ pub mod test_util {
     pub struct CacheGuard(PathBuf);
     impl Drop for CacheGuard {
         fn drop(&mut self) {
-            match std::fs::remove_dir_all(&self.0) {
-                Ok(_) => log::info!("Removed temp test dir at {}", self.0.display()),
-                Err(err) => log::error!("Failed to remove dir {}: {err:?}", self.0.display()),
+            // Perform an atomic recursive delete of the directory.
+            let CacheGuard(path) = self;
+            let tmp_path = path.with_file_name({
+                let mut file_name = path.file_name().unwrap().to_owned();
+                file_name.push(".delete");
+                file_name
+            });
+            if let Err(error) = std::fs::rename(&path, &tmp_path) {
+                log::error!(
+                    "Failed to rename dir pre-deletion from {} to {}: {error:?}",
+                    path.display(), tmp_path.display(),
+                );
             }
+
+            if let Err(error) = std::fs::remove_dir_all(&tmp_path) {
+                log::error!(
+                    "Failed to remove dir {}: {error:?}",
+                    tmp_path.display(),
+                );
+            }
+
+            log::info!(
+                "Removed temp test dir at {}",
+                path.display(),
+            );
         }
     }
 
