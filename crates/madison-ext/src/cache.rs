@@ -123,10 +123,8 @@ pub mod no_update {
 
     #[cfg(test)]
     mod test {
-        use std::{assert_matches, sync::Arc};
-        use sea_orm::{ColumnTrait as _, ConnectionTrait as _, DbErr, EntityTrait as _, ExprTrait as _, FromQueryResult, IdenStatic as _, JoinType, PartialModelTrait as _, QueryFilter as _, QueryOrder as _, QueryResult, QuerySelect as _, RelationTrait as _, SelectModel, SelectorTrait as _, TransactionTrait as _, sea_query::{BinOper, Expr, Func}};
         use url::Url;
-        use crate::{Env, cache::{env::DbTrait as _, orm, query_by_url}, consts::DISTS_WITH_TRAILING_SLASH, deb822_transform::release::ReleaseFileRef};
+        use crate::Env;
 
         #[tokio::test]
         #[test_log::test]

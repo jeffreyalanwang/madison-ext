@@ -128,3 +128,34 @@ async fn uses_cache_on_second_call() {
         "second run should serve nothing new from the network",
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[test_log::test]
+async fn returned_packages_include_sca_info() {
+    let test = LocalMirrorTestEnv::set_up().await;
+
+    let args = Args {
+        url: test.transform_url(TEST_QUERY_URL).to_string(),
+        sca: CollectionFilter {
+            suite: vec!["stable".to_string()], 
+            component: vec!["main".to_string()], 
+            architecture: vec!["amd64".to_string()],
+        },
+        packages: PackageFilter {
+            package_names: vec![TEST_QUERY_PACKAGES.iter().map(ToString::to_string).next().unwrap()],
+            source_and_binary: false,
+        },
+    };
+    
+    // Execute
+    let packages = run(&test.run_env, args).await.unwrap();
+    assert!(!packages.is_empty());
+
+    // Assert
+    log::info!("{packages:#?}");
+    for package in packages {
+        assert!(package.iter().any(|(key, _value)| key == "Suite"));
+        assert!(package.iter().any(|(key, _value)| key == "Component"));
+        assert!(package.iter().any(|(key, _value)| key == "Architecture"));
+    }
+}

@@ -23,6 +23,15 @@ pub enum Deb822Value {
     Entries(Vec<Vec<String>>),
 }
 
+impl<T> From<T> for Deb822Value 
+where
+    T: Into<String>,
+{
+    fn from(value: T) -> Self {
+        Self::Str(value.into())
+    }
+}
+
 pub type Deb822Entry = (String, Deb822Value);
 
 #[derive(Debug, Clone)]
@@ -68,6 +77,8 @@ pub use cache::env::Env;
 #[cfg(feature = "test-util")]
 pub use cache::env::test_util::CacheGuard;
 
+use crate::collection_coords::{CollectionCoords, ToDeepOwned};
+
 #[derive(Debug, Clone)]
 pub struct Args {
     pub url: String,
@@ -105,7 +116,7 @@ pub mod collection_coords {
     use crate::{consts::DISTS, deb822_transform::release::ReleaseFileRef};
     use std::{array, iter::zip};
 
-    #[derive(Debug, Clone, Default, PartialEq, Eq)]
+    #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
     pub struct CollectionCoords<T = String> {
         pub suite: T,
         pub component: T,
@@ -156,6 +167,33 @@ pub mod collection_coords {
                 architecture,
             } = self;
             [suite, component, architecture].into_iter()
+        }
+    }
+
+    /// A trait that provides a method to turn an owned
+    /// type with a lifetime into one without a lifetime
+    /// using its reference fields' [ToOwned::`to_owned`]
+    /// methods.
+    pub trait ToDeepOwned {
+        type Owned;
+        fn to_deep_owned(self) -> Self::Owned;
+    }
+    impl<T> ToDeepOwned for CollectionCoords<&T> 
+    where 
+        T: ToOwned + ?Sized,
+    {
+        type Owned = CollectionCoords<T::Owned>;
+        fn to_deep_owned(self) -> Self::Owned {
+            self.map(|x| x.to_owned())
+        }
+    }
+    impl<T> ToDeepOwned for Option<T>
+    where
+        T: ToDeepOwned,
+    {
+        type Owned = Option<T::Owned>;
+        fn to_deep_owned(self) -> Self::Owned {
+            self.map(|x| x.to_deep_owned())
         }
     }
 
@@ -401,6 +439,26 @@ fn sort_key(package_index_ref: &ReleaseFileRef) -> impl Ord + use<> {
         .to_string()
 }
 
+/// Does not modify if no collection coords are provided
+/// (i.e. not a structured repository, thus no sca values available).
+/// 
+/// Does not add architecture, as this is already provided in
+/// the package index file (see `deb822_transform::package_index`).
+fn add_sca<T>(mut to: Deb822Document, sca: Option<CollectionCoords<T>>) -> Deb822Document 
+where 
+    T: Into<String> + Into<Deb822Value>,
+{
+    if let Some(sca) = sca {
+        let CollectionCoords { suite, component, .. } = sca;
+
+        // Add component before suite, as architecture comes before the rest,
+        // and this way we preserve some sort of order there
+        to.0.push(("Component".to_owned(), component.into()));
+        to.0.push(("Suite".to_owned(), suite.into()));
+    }
+    to
+}
+
 /// # Errors
 /// In the case of cache, fetch, or parse error.
 pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Document>> {
@@ -414,11 +472,19 @@ pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result
     let packages = Arc::new(packages);
     let filtered_packages = try_join_all(files.into_iter().map(async |(file_ref, file)| {
         let packages = packages.clone();
-        let flat_map = move |x| Some(x).filter(|x| packages.matches(x));
 
-        log::info!("Processing file {}", file_ref.hash);
+        let sca = collection_info(&file_ref).to_deep_owned();
+        let file_hash = file_ref.hash;
+        let flat_map = move |x| Some(x)
+            .filter(|x| packages.matches(x))
+            .map(|x| add_sca(
+                x, 
+                sca.as_ref().map(|x| x.as_refs())
+            ));
+
+        log::info!("Processing file {}", file_hash);
         let out = tokio::spawn(deb822_transform::package_index::read_and_filter_file(file, flat_map)).await?;
-        log::info!("Done processing file {}", file_ref.hash);
+        log::info!("Done processing file {}", file_hash);
         out
     }))
     .await?

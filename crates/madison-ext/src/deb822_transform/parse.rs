@@ -33,7 +33,7 @@ fn parse_key_line(line: &str) -> Deb822Entry {
     //  Treat it as a [Deb822Value::Str].
     // Otherwise, start building a vector of entries.
     if key.is_empty() || !same_line_value.is_empty() {
-        (key.into(), Deb822Value::Str(same_line_value.into()))
+        (key.into(), same_line_value.into())
     } else {
         (key.into(), Deb822Value::Entries(Vec::new()))
     }

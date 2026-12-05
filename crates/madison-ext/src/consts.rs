@@ -14,4 +14,4 @@ pub const GZ_EXTENSIONS: [&str; 1] = [".gz"];
 pub const BZ2_EXTENSIONS: [&str; 2] = [".bz2", ".bzip2"];
 pub const SUPPORTED_PACKAGE_INDEX_FILE_EXTENSIONS: [&str; 5] = [".xz", ".gz", ".bz2", ".bzip2", ""];
 
-pub const PRESERVE_KEYS: [&str; 3] = ["Package: ", "Version: ", "Source: "];
+pub const PRESERVE_KEYS: [&str; 4] = ["Package: ", "Version: ", "Source: ", "Architecture: "];
