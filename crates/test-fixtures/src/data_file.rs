@@ -55,8 +55,8 @@ pub fn data_file(filename: &str) -> Result<(HashMap<String, Value>, impl Read), 
 /// # Usage
 ///
 /// ```rust
-/// use crate::data_file::{file_to_async_lines, unpack_data_file};
-/// use reqwest::Url;
+/// use test_fixtures::{unpack_data_file, data_file::file_to_async_lines};
+/// use url::Url;
 ///
 /// unpack_data_file!(
 ///     release_file_lines, "Release", file_to_async_lines;
