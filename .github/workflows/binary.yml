@@ -26,7 +26,7 @@ jobs:
       - name: Build tests
         run: cargo test --all-features --verbose $CARGO_FLAGS --no-run
       - name: Run tests
-        run: cargo test --all-features --verbose $CARGO_FLAGS
+        run: prlimit --nofile=65535:65535 cargo test --all-features --verbose $CARGO_FLAGS
   build:
     runs-on: ${{ inputs.runs-on }}
     steps:
