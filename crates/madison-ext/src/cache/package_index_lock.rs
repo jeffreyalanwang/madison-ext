@@ -1,12 +1,13 @@
 use crate::cache::env;
+use crate::cache::package_index_lock::semaphore::OpenedPackageIndexFile;
 use crate::deb822_transform::{self, release::ReleaseFileRef};
 use crate::http;
 use futures::AsyncReadExt;
-use futures::future::try_join_all;
 use std::path::PathBuf;
 use tokio::io::AsyncWriteExt;
 use url::Url;
 
+/// Provides [`open_or_init`].
 mod atomic_init {
     use anyhow::anyhow;
     use nix::errno::Errno;
@@ -79,6 +80,7 @@ mod atomic_init {
 
 }
 
+/// Provides uniflight functionality.
 mod flights {
     use anyhow::anyhow;
     use std::io;
@@ -160,6 +162,96 @@ mod flights {
     }
 }
 
+/// Prevents the process from exceeding the allowed file descriptor count.
+mod semaphore {
+    use futures::AsyncRead;
+    use futures::future::try_join_all;
+    use nix::sys::resource::{Resource, getrlimit};
+    use pin_project::{pin_project, pinned_drop};
+    use std::cmp::max;
+    use std::pin::Pin;
+    use std::sync::LazyLock;
+    use std::task::{Context, Poll, ready};
+    use tokio::sync::{Semaphore, SemaphorePermit};
+
+
+    static PERMITS_SIZE: LazyLock<usize> = LazyLock::new(|| {
+        let (soft, hard) = getrlimit(Resource::RLIMIT_NOFILE).expect("Couldn't get RLIMIT_NOFILE");
+        log::info!("Process has soft limit of {soft} open files (note: hard limit is {hard})");
+
+        let total_limit = soft;
+        max(total_limit.saturating_sub(256), total_limit / 2).try_into().unwrap_or(usize::MAX)
+    });
+
+    static PERMITS: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(*PERMITS_SIZE));
+
+    /// Bypass lifetime issues in async callbacks with a newtype
+    /// that aliases a permit if its origin semaphore is 'static.
+    pub(super) struct StaticSemaphorePermit(SemaphorePermit<'static>);
+    impl StaticSemaphorePermit {
+        fn take_one(&mut self) -> Option<StaticSemaphorePermit> {
+            self.0.split(1).map(StaticSemaphorePermit)
+        }
+    }
+
+    async fn acquire_many(count: usize) -> StaticSemaphorePermit {
+        assert!(
+            count <= *PERMITS_SIZE,
+            "Need to simultaneously open {} files, but process internal limit is {}",
+            count, *PERMITS_SIZE,
+        );
+        let count = count.try_into().expect("Overflow trying to cast semaphore request count to u32");
+        StaticSemaphorePermit(PERMITS.acquire_many(count).await.unwrap())
+    }
+
+    #[pin_project(PinnedDrop)]
+    pub(crate) struct OpenedPackageIndexFile {
+        #[pin]
+        pub(super) file: tokio::fs::File,
+        pub(super) guard: StaticSemaphorePermit,
+    }
+    impl AsyncRead for OpenedPackageIndexFile {
+        // Copied from `tokio_util`'s implementation of [`tokio_util::compat::Compat`]
+        fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, slice: &mut [u8]) -> Poll<std::io::Result<usize>> {
+            let mut buf = tokio::io::ReadBuf::new(slice);
+            ready!(tokio::io::AsyncRead::poll_read(
+            self.project().file,
+            cx,
+            &mut buf
+        ))?;
+            Poll::Ready(Ok(buf.filled().len()))
+        }
+    }
+    #[pinned_drop]
+    impl PinnedDrop for OpenedPackageIndexFile {
+        fn drop(self: Pin<&mut Self>) {
+            // Prevent destructuring, as we
+            // implicitly drop the guard
+        }
+    }
+
+    /// Taking a function that maps items of `It` and a semaphore for each one into a future,
+    /// join all futures with [`try_join_all`].
+    ///
+    // Acquires all permits before attempting any of them, preventing a deadlock.
+    pub async fn acquire_and_try_join<T, R, E, It, F>(iter: It, map: F) -> Result<Vec<R>, E>
+    where
+        It: IntoIterator<Item = T>,
+        It::IntoIter: ExactSizeIterator,
+        F: AsyncFn(T, StaticSemaphorePermit) -> Result<R, E>,
+    {
+        let iter = iter.into_iter();
+
+        let mut permits = acquire_many(iter.len()).await;
+        try_join_all(
+            iter.map(|x| {
+                let permit = permits.take_one().unwrap();
+                map(x, permit)
+            })
+        ).await
+    }
+}
+
 async fn fetch_init(url: Url, target_file: &mut tokio::fs::File) -> anyhow::Result<()> {
     let url_dbg = url.to_string();
 
@@ -193,52 +285,66 @@ async fn open_or_init_exclusive(path: PathBuf, url: Url) -> anyhow::Result<tokio
     Ok(flights::execute_file_init(&path, open_or_init).await?)
 }
 
-pub(crate) type OpenedPackageIndex = (ReleaseFileRef, tokio::fs::File);
+pub(super) type OpenPackageIndexResult = (ReleaseFileRef, OpenedPackageIndexFile);
+
+/// Opens the corresponding cached file, or fetches it using the available
+/// metadata if needed.
+/// 
+/// Return opened FDs (allowing concurrent delete on Unix-like systems)
+pub(super) async fn open_or_fetch_package_index_caches<E, It>(env: &E, package_indexes: It) -> anyhow::Result<Vec<OpenPackageIndexResult>>
+where
+    E: env::PackageIndexListTrait,
+    It: IntoIterator<Item = ReleaseFileRef>,
+    It::IntoIter: ExactSizeIterator,
+{
+    // Call [`Env::hash_to_path`] early to avoid lifetime issues that would
+    // arise from moving `env` into the async callback
+    let package_indexes = package_indexes.into_iter().map(|metadata| (env.hash_to_path(&metadata.hash), metadata));
+
+    semaphore::acquire_and_try_join(package_indexes, async move |(path, metadata), guard| {
+        let file = tokio::spawn(open_or_init_exclusive(
+            path,
+            metadata.url.clone(),
+        )).await??;
+        Ok((metadata, OpenedPackageIndexFile { file, guard }))
+    }).await
+}
 
 /// Filters out any requested files if they have not been cached locally.
 #[cfg(feature = "suggest")]
-pub(super) async fn open_available_package_index_caches(env: &impl env::PackageIndexTrait, package_indexes: impl IntoIterator<Item = ReleaseFileRef>) -> std::io::Result<Vec<OpenedPackageIndex>> {
+pub(super) async fn open_available_package_index_caches<E, It>(env: &E, package_indexes: It) -> std::io::Result<Vec<OpenPackageIndexResult>>
+where
+    E: env::PackageIndexListTrait,
+    It: IntoIterator<Item = ReleaseFileRef>,
+    It::IntoIter: ExactSizeIterator,
+{
     use std::io::ErrorKind::NotFound;
 
-    let results = try_join_all(
-        package_indexes.into_iter().map(async |file_ref| {
-            let path = env.hash_to_path(&file_ref.hash);
-            match tokio::spawn(tokio::fs::File::open(path)).await? {
-                Ok(file) => Ok(Some( (file_ref, file) )),
-                Err(e) if e.kind() == NotFound => Ok(None),
-                Err(e) => Err(e),
-            }
-        })
-    ).await?;
+    // Call [`Env::hash_to_path`] early to avoid lifetime issues that would
+    // arise from moving `env` into the async callback
+    let package_indexes = package_indexes.into_iter().map(|metadata| (env.hash_to_path(&metadata.hash), metadata));
+
+    let results = semaphore::acquire_and_try_join(package_indexes, async |(path, metadata), guard| {
+        match tokio::spawn(tokio::fs::File::open(path)).await? {
+            Ok(file) => Ok(Some(
+                (metadata, OpenedPackageIndexFile { file, guard })
+            )),
+            Err(e) if e.kind() == NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }).await?;
 
     let filtered = results.into_iter().flatten().collect(); // filter out [None]s
 
     Ok(filtered)
 }
 
-/// Opens the corresponding cached file, or fetches it using the available
-/// metadata if needed.
-/// 
-/// Return opened FDs (allowing concurrent delete on Unix-like systems)
-pub(super) async fn open_or_fetch_package_index_caches(env: &impl env::PackageIndexListTrait, package_indexes: impl IntoIterator<Item = ReleaseFileRef>) -> anyhow::Result<Vec<OpenedPackageIndex>> {
-    try_join_all(
-        package_indexes.into_iter().map(async |file_ref| {
-            let path = env.hash_to_path(&file_ref.hash);
-            let file = tokio::spawn(open_or_init_exclusive(
-                path, 
-                file_ref.url.clone(),
-            )).await??;
-            Ok((file_ref, file))
-        })
-    ).await
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cache::env::Env;
+    use futures::AsyncReadExt;
     use std::iter;
-    use tokio::io::AsyncReadExt;
 
     fn debian_package_index_refs() -> Vec<ReleaseFileRef> {
         const URLS: &[&str] = &[
@@ -262,7 +368,7 @@ mod tests {
 
         iter::from_fn(move || {
             let out = ReleaseFileRef {
-                hash: format!("placeholder_hash"),
+                hash: "placeholder_hash".to_string(),
                 url: FILE_URL.parse().unwrap(),
             };
             Some(out)
@@ -285,10 +391,10 @@ mod tests {
 
         // Assert
         assert_eq!(opened_files.len(), package_indexes.len());
-        for (expected_metadata, (opened_metadata, mut opened_file)) in package_indexes.into_iter().zip(opened_files) {
-            assert_eq!(expected_metadata, opened_metadata);
+        for (expected_metadata, (metadata, mut file)) in package_indexes.into_iter().zip(opened_files) {
+            assert_eq!(expected_metadata, metadata);
 
-            let _ = opened_file.read_to_string(&mut String::new()).await.unwrap();
+            let _ = file.read_to_string(&mut String::new()).await.unwrap();
         }
     }
 
@@ -302,9 +408,9 @@ mod tests {
         let opened_files = open_or_fetch_package_index_caches(&env, package_indexes.clone()).await.unwrap();
 
         // Assert
-        for (_opened_metadata, mut opened_file) in opened_files {
+        for (_, mut file) in opened_files {
             let mut file_contents = String::new();
-            opened_file.read_to_string(&mut file_contents).await.unwrap();
+            file.read_to_string(&mut file_contents).await.unwrap();
             log::info!("{file_contents}");
             assert!(file_contents.len() > 0);
         }

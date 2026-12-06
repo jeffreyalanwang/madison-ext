@@ -5,8 +5,8 @@ use std::{slice, sync::Arc, vec};
 use url::Url;
 
 use collection_coords::{CollectionFilter, collection_info};
-use package_filter::PackageFilter;
 use deb822_transform::release::ReleaseFileRef;
+use package_filter::PackageFilter;
 
 mod cache;
 mod consts;
@@ -72,12 +72,11 @@ impl serde::Serialize for Deb822Document {
     }
 }
 
+use crate::collection_coords::ToDeepOwned;
 // Arguments
 pub use cache::env::Env;
 #[cfg(feature = "test-util")]
 pub use cache::env::test_util::CacheGuard;
-
-use crate::collection_coords::{CollectionCoords, ToDeepOwned};
 
 #[derive(Debug, Clone)]
 pub struct Args {
@@ -243,7 +242,7 @@ pub mod collection_coords {
     impl Filter<ReleaseFileRef> for CollectionFilter {
         fn matches(&self, package_index_file: &ReleaseFileRef) -> bool {
             let Some(actual) = collection_info(package_index_file) else {
-                return self.iter().all(std::vec::Vec::is_empty);
+                return self.iter().all(Vec::is_empty);
             };
             zip(self.iter(), actual).all(|(self_values, act)| {
                 self_values.is_empty() || self_values.iter().any(|self_value| self_value == act)
@@ -340,8 +339,8 @@ pub mod package_filter {
     #[cfg(feature = "suggest")]
     use super::AutocompleteFilter;
     use super::Filter;
-    use crate::Deb822Entry;
     use crate::Deb822Document;
+    use crate::Deb822Entry;
     use crate::Deb822Value;
     use macros::any;
 
@@ -439,26 +438,6 @@ fn sort_key(package_index_ref: &ReleaseFileRef) -> impl Ord + use<> {
         .to_string()
 }
 
-/// Does not modify if no collection coords are provided
-/// (i.e. not a structured repository, thus no sca values available).
-/// 
-/// Does not add architecture, as this is already provided in
-/// the package index file (see `deb822_transform::package_index`).
-fn add_sca<T>(mut to: Deb822Document, sca: Option<CollectionCoords<T>>) -> Deb822Document 
-where 
-    T: Into<String> + Into<Deb822Value>,
-{
-    if let Some(sca) = sca {
-        let CollectionCoords { suite, component, .. } = sca;
-
-        // Add component before suite, as architecture comes before the rest,
-        // and this way we preserve some sort of order there
-        to.0.push(("Component".to_owned(), component.into()));
-        to.0.push(("Suite".to_owned(), suite.into()));
-    }
-    to
-}
-
 /// # Errors
 /// In the case of cache, fetch, or parse error.
 pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Document>> {
@@ -467,24 +446,23 @@ pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result
     let url = parse_as_base_url(url)?;
 
     let mut files = get_updated_package_indexes(env, url, |x| sca.matches(x)).await?;
-    files.sort_by_key(|(package_index, _file)| sort_key(package_index));
+    files.sort_by_key(|(metadata, _)| sort_key(metadata));
 
     let packages = Arc::new(packages);
-    let filtered_packages = try_join_all(files.into_iter().map(async |(file_ref, file)| {
+    let filtered_packages = try_join_all(files.into_iter().map(async |(metadata, file)| {
         let packages = packages.clone();
 
-        let sca = collection_info(&file_ref).to_deep_owned();
-        let file_hash = file_ref.hash;
+        let sca = collection_info(&metadata).to_deep_owned();
         let flat_map = move |x| Some(x)
             .filter(|x| packages.matches(x))
-            .map(|x| add_sca(
+            .map(|x| deb822_transform::package_index::add_sca_entries(
                 x, 
                 sca.as_ref().map(|x| x.as_refs())
             ));
 
-        log::info!("Processing file {}", file_hash);
+        log::info!("Processing file {}", metadata.hash);
         let out = tokio::spawn(deb822_transform::package_index::read_and_filter_file(file, flat_map)).await?;
-        log::info!("Done processing file {}", file_hash);
+        log::info!("Done processing file {}", metadata.hash);
         out
     }))
     .await?
@@ -529,18 +507,18 @@ pub async fn suggest<const WITH_FETCH: bool>(
 
             let mut files =
                 no_update::get_package_indexes::<WITH_FETCH>(env, url, |x| sca.matches(x)).await?;
-            files.sort_by_key(|(package_index, _file)| sort_key(package_index));
+            files.sort_by_key(|(metadata, _)| sort_key(metadata));
 
             let packages = Arc::new(packages);
             let partial_input = Arc::new(partial_input);
-            let package_names = try_join_all(files.into_iter().map(async |(file_ref, file)| {
+            let package_names = try_join_all(files.into_iter().map(async |(metadata, file)| {
                 let packages = packages.clone();
                 let partial_input = partial_input.clone();
                 let flat_map = move |x| packages.autocomplete_matches(x, partial_input.as_ref());
                 
-                log::info!("Processing file {}", file_ref.hash);
+                log::info!("Processing file {}", metadata.hash);
                 let out = tokio::spawn(deb822_transform::package_index::read_and_filter_file(file, flat_map)).await?;
-                log::info!("Done processing file {}", file_ref.hash);
+                log::info!("Done processing file {}", metadata.hash);
                 out
             }))
             .await?

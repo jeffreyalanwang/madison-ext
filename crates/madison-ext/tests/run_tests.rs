@@ -112,17 +112,20 @@ async fn uses_cache_on_second_call() {
 
     // Initial request to populate cache
     let first = run(&test.run_env, args.clone()).await.unwrap();
+    let first_len = first.len();
     let served_after_first = test.served.load(Ordering::SeqCst);
-    assert!(first.len() > 0);
+    assert!(first_len > 0);
     assert!(served_after_first >= 2);
+    drop(first); // free up memory for `second`
 
     // Execute second call
     let second = run(&test.run_env, args.clone()).await.unwrap();
     let served_after_second = test.served.load(Ordering::SeqCst);
     
     // Assert
-    assert!(second.len() > 0);
-    assert_eq!(first.len(), second.len());
+    let second_len = second.len();
+    assert!(second_len > 0);
+    assert_eq!(first_len, second_len);
     assert_eq!(
         served_after_first, served_after_second,
         "second run should serve nothing new from the network",

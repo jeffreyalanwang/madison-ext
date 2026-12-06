@@ -1,11 +1,11 @@
 use crate::{
-    cache::package_index_lock::OpenedPackageIndex,
     cache::package_index_lock::open_or_fetch_package_index_caches,
     cache::prune::prune_package_indexes,
     deb822_transform::release::ReleaseFileRef
 };
 use sea_orm::sea_query::value::prelude::chrono::TimeDelta;
 use url::Url;
+use crate::cache::package_index_lock::OpenPackageIndexResult;
 
 mod query_by_url;
 mod prune;
@@ -22,7 +22,7 @@ const MAX_CACHE_AGE: TimeDelta = TimeDelta::minutes(30);
 /// For use with completions.
 #[cfg(feature = "suggest")]
 pub mod no_update {
-    use crate::cache::package_index_lock::{OpenedPackageIndex, open_available_package_index_caches, open_or_fetch_package_index_caches};
+    use crate::cache::package_index_lock::{open_available_package_index_caches, open_or_fetch_package_index_caches, OpenPackageIndexResult};
     use crate::cache::prune::prune_package_indexes;
     use crate::cache::{env, query_by_url};
     use crate::deb822_transform::release::ReleaseFileRef;
@@ -85,7 +85,7 @@ pub mod no_update {
         env: &(impl env::DbTrait + env::PackageIndexListTrait),
         query_url: Url,
         filter_collection: impl Fn(&ReleaseFileRef) -> bool,
-    ) -> anyhow::Result<Vec<OpenedPackageIndex>> {
+    ) -> anyhow::Result<Vec<OpenPackageIndexResult>> {
         loop {
             let txn = env.txn().await?;
             
@@ -107,6 +107,7 @@ pub mod no_update {
             
             log::info!("Got {} package index files", package_indexes.len());
             package_indexes.retain(filter_collection);
+            let package_indexes = package_indexes;
             log::info!("Filtered down to {} package index files", package_indexes.len());
             
             // With the read-lock database transaction active, 
@@ -146,7 +147,7 @@ pub async fn get_updated_package_indexes(
     env: &(impl env::DbTrait + env::PackageIndexListTrait),
     query_url: Url,
     filter_collection: impl Fn(&ReleaseFileRef) -> bool,
-) -> anyhow::Result<Vec<OpenedPackageIndex>> {
+) -> anyhow::Result<Vec<OpenPackageIndexResult>> {
     loop {
         let txn = env.txn().await?;
     
