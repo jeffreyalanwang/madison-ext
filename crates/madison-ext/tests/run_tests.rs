@@ -106,8 +106,15 @@ async fn uses_cache_on_second_call() {
 
     let args = Args {
         url: test.transform_url(TEST_QUERY_URL).to_string(),
-        sca: CollectionFilter::default(),
-        packages: PackageFilter::default(),
+        sca: CollectionFilter {
+            suite: vec!["stable".to_string()],
+            component: vec!["main".to_string()],
+            architecture: vec!["amd64".to_string()],
+        },
+        packages: PackageFilter {
+            package_names: vec![TEST_QUERY_PACKAGES.iter().map(ToString::to_string).next().unwrap()],
+            source_and_binary: false,
+        },
     };
 
     // Initial request to populate cache
