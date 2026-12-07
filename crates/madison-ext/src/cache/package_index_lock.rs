@@ -377,7 +377,7 @@ mod tests {
         .collect()
     }
 
-    // Note that on WSL under mirrored networking mode,
+    /// Note that on WSL under mirrored networking mode,
     /// the ephemeral ports allocated to Linux may be exhausted; this can
     /// be fixed by switching to NAT in WSL settings.
     #[tokio::test]
@@ -405,7 +405,7 @@ mod tests {
         let package_indexes = debian_package_index_refs();
         
         // Execute
-        let opened_files = open_or_fetch_package_index_caches(&env, package_indexes.clone()).await.unwrap();
+        let opened_files = open_or_fetch_package_index_caches(&env, package_indexes).await.unwrap();
 
         // Assert
         for (_, mut file) in opened_files {

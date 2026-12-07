@@ -44,7 +44,7 @@ async fn no_filters() {
 
     // Assert
     let result_package_names_set: HashSet<_> = result_packages.iter().map(package_name).collect();
-    assert!(result_package_names_set.len() > 1000);
+    assert!(result_package_names_set.len() > 100_000);
 }
 
 #[tokio::test(flavor = "multi_thread")]

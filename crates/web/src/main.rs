@@ -111,6 +111,6 @@ mod tests {
             .json().await.unwrap();
 
         log::info!("{response:#?}");
-        assert!(response.len() > 1000);
+        assert!(response.len() > 100_000);
     }
 }
