@@ -363,12 +363,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
-name = "atomic_pincell"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b9f2befd4e8207cf898a2d0450c537b7c5f9de68a5d5a8e50744d98da95592d8"
-
-[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1969,7 +1963,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-compression",
- "atomic_pincell",
  "chrono",
  "clap",
  "console-subscriber",

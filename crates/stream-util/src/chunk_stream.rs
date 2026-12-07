@@ -1,11 +1,16 @@
 use futures::Stream;
 use pin_project::pin_project;
-use std::{num::NonZeroUsize, pin::Pin, task::{Context, Poll, ready}};
+use std::{
+    num::NonZeroUsize,
+    pin::Pin,
+    task::{Context, Poll, ready},
+};
+use std::pin::pin;
 
 #[derive(Default, Copy, Clone, Debug, PartialEq)]
 enum State {
     /// The delimiter has been hit in the middle of yielding for the caller.
-    /// This allows us to cancel out exactly one user request to seek past 
+    /// This allows us to cancel out exactly one user request to seek past
     /// the next delimiter.
     HitDelimiter,
 
@@ -22,9 +27,11 @@ enum State {
 }
 
 impl State {
-    fn after_hitting_delimiter(self) -> Self {        
+    fn after_hitting_delimiter(self) -> Self {
         match self {
-            Self::HitDelimiter => panic!("Delimiter hit multiple times without request to skip to next"),
+            Self::HitDelimiter => {
+                panic!("Delimiter hit multiple times without request to skip to next")
+            }
             Self::YieldCurrent => Self::HitDelimiter,
             Self::SkipNDelimiters(n) => NonZeroUsize::new(n.get() - 1)
                 .map(Self::SkipNDelimiters)
@@ -54,21 +61,21 @@ impl State {
 #[pin_project]
 pub struct DelimitedStreamWrapper<St, F> {
     #[pin]
-    stream: St,
+    inner: St,
     f: F,
     state: State,
 }
 
-impl<St, F> DelimitedStreamWrapper<St, F> 
+impl<St, F> DelimitedStreamWrapper<St, F>
 where
     St: Stream,
     F: Fn(&St::Item) -> bool,
 {
     /// Creates a wrapper around `stream` that stops at items matching the
     /// provided delimiter predicate.
-    fn new(stream: St, f: F) -> Self {
+    fn new(inner: St, f: F) -> Self {
         Self {
-            stream,
+            inner,
             f,
             state: State::default(),
         }
@@ -78,7 +85,7 @@ where
     ///
     /// This allows a caller to discard the delimiter boundary and start
     /// reading the following chunk from the same underlying stream.
-    /// 
+    ///
     /// Returns [true] as long as the inner stream is not exhausted.
     pub fn discard_section_remaining(self: Pin<&mut Self>) -> bool {
         let this = self.project();
@@ -90,26 +97,23 @@ where
     }
 
     /// Returns a best-effort hint describing how many more delimiter-based
-    /// terminations may still appear before the inner stream is exhausted.
+    /// terminations may still appear before the inner stream is exhausted
+    /// (including the end of the stream, whether it ends in a delimiter or not).
     ///
     /// The lower and upper bounds are intended to help consumers estimate the
     /// number of remaining chunks without requiring an eager scan.
     pub fn remaining_terminations_hint(&self) -> (usize, Option<usize>) {
-        let (inner_lower, inner_upper) = self.stream.size_hint();
+        let (inner_lower, inner_upper) = self.inner.size_hint();
         match self.state {
             State::HitDelimiter | State::YieldCurrent => {
                 let lower = inner_lower.clamp(0, 1);
-                let upper = inner_upper.map(|inner_upper| {
-                    inner_upper.saturating_add(1)
-                });
+                let upper = inner_upper.map(|inner_upper| inner_upper.saturating_add(1));
                 (lower, upper)
-            },
+            }
             State::SkipNDelimiters(n) => {
-                let upper = inner_upper.map(|inner_upper| {
-                    inner_upper.saturating_sub(n.get() - 1)
-                });
+                let upper = inner_upper.map(|inner_upper| inner_upper.saturating_sub(n.get() - 1));
                 (0, upper)
-            },
+            }
             State::InnerExhausted => (0, Some(0)),
         }
     }
@@ -129,10 +133,10 @@ where
                 State::InnerExhausted | State::HitDelimiter => return Poll::Ready(None),
                 State::YieldCurrent | State::SkipNDelimiters(_) => {
                     // pass
-                },
+                }
             }
 
-            match ready!(this.stream.as_mut().poll_next(cx)) {
+            match ready!(this.inner.as_mut().poll_next(cx)) {
                 None => {
                     *this.state = State::InnerExhausted;
                 }
@@ -151,33 +155,51 @@ where
 
     fn size_hint(&self) -> (usize, Option<usize>) {
         match self.state {
-            State::HitDelimiter | State::InnerExhausted => {
-                (0, Some(0))
-            }
+            State::HitDelimiter | State::InnerExhausted => (0, Some(0)),
             State::YieldCurrent | State::SkipNDelimiters(_) => {
-                let (_, upper) = self.stream.size_hint();
+                let (_, upper) = self.inner.size_hint();
                 (0, upper) // can't know a lower bound, due to the predicate
             }
         }
     }
 }
 
-pub trait StreamExt<St: Stream> {
+pub trait StreamExt: Stream + Sized {
     /// Returns a resettable stream that, between resets,
     /// yields from [self] until an item satisfying [delimiter]
     /// is encountered. After each reset, the stream continues
     /// yielding, starting from the first value after the encountered
     /// delimiter.
-    fn chunk_by_delimiter<F>(self, delimiter: F) -> DelimitedStreamWrapper<St, F> 
-    where 
-        F: Fn(&St::Item) -> bool;
-}
-
-impl<St: Stream> StreamExt<St> for St {
-    fn chunk_by_delimiter<F>(self, delimiter: F) -> DelimitedStreamWrapper<St, F> 
-    where 
-        F: Fn(&<St as Stream>::Item) -> bool 
+    fn chunk_by_delimiter<F>(self, delimiter: F) -> DelimitedStreamWrapper<Self, F>
+    where
+        F: Fn(&Self::Item) -> bool,
     {
         DelimitedStreamWrapper::new(self, delimiter)
+    }
+}
+
+impl<St: Stream> StreamExt for St {}
+
+impl<St, F> DelimitedStreamWrapper<St, F>
+where
+    St: Stream,
+    F: Fn(&St::Item) -> bool,
+{
+    pub async fn collect_flat_map_chunks<FMap, I, C>(self, mut flat_map: FMap) -> C
+    where
+        FMap: AsyncFnMut(Pin<&mut DelimitedStreamWrapper<St, F>>) -> I,
+        I: IntoIterator,
+        C: Default + Extend<I::Item>,
+    {
+        let mut this = pin!(self);
+        let mut acc = C::default();
+        loop {
+            let mapped = flat_map(this.as_mut()).await;
+            acc.extend(mapped);
+
+            if !this.as_mut().discard_section_remaining() {
+                return acc
+            }
+        }
     }
 }

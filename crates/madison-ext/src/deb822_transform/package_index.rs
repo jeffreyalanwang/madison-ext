@@ -1,14 +1,13 @@
 use crate::collection_coords::CollectionCoords;
 use crate::consts::PRESERVE_KEYS;
-use crate::{Deb822Document, Deb822Value, deb822_transform};
-use atomic_pincell::AtomicRefCell;
+use crate::{Deb822Document, Deb822Value};
 use futures::io::BufReader;
 use futures::{AsyncBufRead, AsyncBufReadExt, AsyncRead, TryStreamExt as _};
-use std::pin::pin;
 use std::{future, io};
 use stream_util::async_files::LinesStreamExt as _;
 use stream_util::chunk_stream::StreamExt as _;
 use stream_util::try_stream_handler::TryStreamExt as _;
+use super::parse;
 
 fn should_take(line: &str) -> bool {
     PRESERVE_KEYS.iter().any(|key| line.starts_with(key))
@@ -31,28 +30,20 @@ pub fn minify(
 
 /// Read, parse, and filter a single package index file.
 /// Returns a list of packages.
-pub async fn read_and_filter_file<R, F>(file: impl AsyncRead, flat_map: F) -> io::Result<Vec<R::Item>>
+pub async fn read_and_filter_file<R, F>(file: impl AsyncRead, mut flat_map: F) -> io::Result<Vec<R::Item>>
 where
-    F: Fn(Deb822Document) -> R,
+    F: FnMut(Deb822Document) -> R,
     R: IntoIterator,
 {
     BufReader::new(file)
     .lines()
-    .try_consume(async |st| { // TODO abstract the stream-chunking logic into [chunk_stream]
-        let section = st.chunk_by_delimiter(std::string::String::is_empty);
-        let section = pin!(AtomicRefCell::new_pinned(section));
-        let mut section = section.as_ref().borrow_pin_mut();
-
-        let mut acc = Vec::new();
-        loop {
-            let package = deb822_transform::parse::collect_from_lines(section.get_pin_mut()).await;
+    .try_consume(async |st| {
+        let section = st.chunk_by_delimiter(String::is_empty);
+        section.collect_flat_map_chunks(async move |section| {
+            let package = parse::collect_from_lines(section).await;
             let mapped = flat_map(package);
-            acc.extend(mapped);
-
-            if !section.get_pin_mut().discard_section_remaining() {
-                return acc
-            }
-        }
+            mapped
+        }).await
     })
     .await
 }
