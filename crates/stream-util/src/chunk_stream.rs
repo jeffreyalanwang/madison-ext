@@ -1,4 +1,4 @@
-use futures::Stream;
+use futures::{stream, Stream, StreamExt as _, FutureExt};
 use pin_project::pin_project;
 use std::{
     num::NonZeroUsize,
@@ -6,6 +6,7 @@ use std::{
     task::{Context, Poll, ready},
 };
 use std::pin::pin;
+use async_stream::stream;
 
 #[derive(Default, Copy, Clone, Debug, PartialEq)]
 enum State {
@@ -87,7 +88,7 @@ where
     /// reading the following chunk from the same underlying stream.
     ///
     /// Returns [true] as long as the inner stream is not exhausted.
-    pub fn discard_section_remaining(self: Pin<&mut Self>) -> bool {
+    fn discard_section_remaining(self: Pin<&mut Self>) -> bool {
         let this = self.project();
         let can_continue = *this.state != State::InnerExhausted;
         if can_continue {
@@ -96,27 +97,27 @@ where
         can_continue
     }
 
-    /// Returns a best-effort hint describing how many more delimiter-based
-    /// terminations may still appear before the inner stream is exhausted
-    /// (including the end of the stream, whether it ends in a delimiter or not).
-    ///
-    /// The lower and upper bounds are intended to help consumers estimate the
-    /// number of remaining chunks without requiring an eager scan.
-    pub fn remaining_terminations_hint(&self) -> (usize, Option<usize>) {
-        let (inner_lower, inner_upper) = self.inner.size_hint();
-        match self.state {
-            State::HitDelimiter | State::YieldCurrent => {
-                let lower = inner_lower.clamp(0, 1);
-                let upper = inner_upper.map(|inner_upper| inner_upper.saturating_add(1));
-                (lower, upper)
-            }
-            State::SkipNDelimiters(n) => {
-                let upper = inner_upper.map(|inner_upper| inner_upper.saturating_sub(n.get() - 1));
-                (0, upper)
-            }
-            State::InnerExhausted => (0, Some(0)),
-        }
-    }
+    // /// Returns a best-effort hint describing how many more delimiter-based
+    // /// terminations may still appear before the inner stream is exhausted
+    // /// (including the end of the stream, whether it ends in a delimiter or not).
+    // ///
+    // /// The lower and upper bounds are intended to help consumers estimate the
+    // /// number of remaining chunks without requiring an eager scan.
+    // fn remaining_terminations_hint(&self) -> (usize, Option<usize>) {
+    //     let (inner_lower, inner_upper) = self.inner.size_hint();
+    //     match self.state {
+    //         State::HitDelimiter | State::YieldCurrent => {
+    //             let lower = inner_lower.clamp(0, 1);
+    //             let upper = inner_upper.map(|inner_upper| inner_upper.saturating_add(1));
+    //             (lower, upper)
+    //         }
+    //         State::SkipNDelimiters(n) => {
+    //             let upper = inner_upper.map(|inner_upper| inner_upper.saturating_sub(n.get() - 1));
+    //             (0, upper)
+    //         }
+    //         State::InnerExhausted => (0, Some(0)),
+    //     }
+    // }
 }
 
 impl<St, F> Stream for DelimitedStreamWrapper<St, F>
@@ -164,42 +165,53 @@ where
     }
 }
 
-pub trait StreamExt: Stream + Sized {
-    /// Returns a resettable stream that, between resets,
-    /// yields from [self] until an item satisfying [delimiter]
-    /// is encountered. After each reset, the stream continues
-    /// yielding, starting from the first value after the encountered
-    /// delimiter.
-    fn chunk_by_delimiter<F>(self, delimiter: F) -> DelimitedStreamWrapper<Self, F>
-    where
-        F: Fn(&Self::Item) -> bool,
-    {
-        DelimitedStreamWrapper::new(self, delimiter)
-    }
+pub struct ChunkByDelimiter<St, F> {
+    inner: St,
+    delimiter: F,
 }
 
-impl<St: Stream> StreamExt for St {}
-
-impl<St, F> DelimitedStreamWrapper<St, F>
+impl<St, F> ChunkByDelimiter<St, F>
 where
     St: Stream,
     F: Fn(&St::Item) -> bool,
 {
-    pub async fn collect_flat_map_chunks<FMap, I, C>(self, mut flat_map: FMap) -> C
-    where
-        FMap: AsyncFnMut(Pin<&mut DelimitedStreamWrapper<St, F>>) -> I,
-        I: IntoIterator,
-        C: Default + Extend<I::Item>,
-    {
-        let mut this = pin!(self);
-        let mut acc = C::default();
-        loop {
-            let mapped = flat_map(this.as_mut()).await;
-            acc.extend(mapped);
+    fn into_delimited_stream_wrapper(self) -> DelimitedStreamWrapper<St, F> {
+        let Self { inner, delimiter } = self;
+        DelimitedStreamWrapper::new(inner, delimiter)
+    }
 
-            if !this.as_mut().discard_section_remaining() {
-                return acc
+    pub fn map<FMap, R>(self, mut map: FMap) -> impl Stream<Item = R>
+    where
+        FMap: AsyncFnMut(Pin<&mut DelimitedStreamWrapper<St, F>>) -> R,
+    {
+        let this = self.into_delimited_stream_wrapper();
+        stream! {
+            let mut this = pin!(this);
+            loop {
+                yield map(this.as_mut()).await;
+                if !this.as_mut().discard_section_remaining() {
+                    return;
+                }
             }
         }
     }
+
+    pub fn flat_map<FMap, I>(self, flat_map: FMap) -> impl Stream<Item = I::Item>
+    where
+        FMap: AsyncFnMut(Pin<&mut DelimitedStreamWrapper<St, F>>) -> I,
+        I: IntoIterator,
+    {
+        self.map(flat_map).map(stream::iter).flatten()
+    }
 }
+
+pub trait StreamExt: Stream + Sized {
+    fn chunk_by_delimiter<F>(self, delimiter: F) -> ChunkByDelimiter<Self, F>
+    where
+        F: Fn(&Self::Item) -> bool,
+    {
+        ChunkByDelimiter { inner: self, delimiter }
+    }
+}
+
+impl<St: Stream> StreamExt for St {}

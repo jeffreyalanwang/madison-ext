@@ -1,3 +1,4 @@
+use futures::StreamExt;
 use crate::collection_coords::CollectionCoords;
 use crate::consts::PRESERVE_KEYS;
 use crate::{Deb822Document, Deb822Value};
@@ -38,12 +39,14 @@ where
     BufReader::new(file)
     .lines()
     .try_consume(async |st| {
-        let section = st.chunk_by_delimiter(String::is_empty);
-        section.collect_flat_map_chunks(async move |section| {
+        st
+        .chunk_by_delimiter(String::is_empty)
+        .flat_map(async move |section| {
             let package = parse::collect_from_lines(section).await;
-            let mapped = flat_map(package);
-            mapped
-        }).await
+            flat_map(package)
+        })
+        .collect()
+        .await
     })
     .await
 }
