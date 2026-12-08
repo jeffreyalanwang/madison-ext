@@ -2732,6 +2732,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "reqwest-streams"
+version = "0.21.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e258888528314acaeeec1ec708d8a5f0dab63347d9c784ba859f47884a242116"
+dependencies = [
+ "bytes",
+ "futures",
+ "http-streams-core",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio-util",
+]
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4275,6 +4290,7 @@ dependencies = [
  "madison-ext",
  "percent-encoding",
  "reqwest",
+ "reqwest-streams",
  "serde",
  "serde_json",
  "test-log",

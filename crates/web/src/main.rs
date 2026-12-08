@@ -63,6 +63,8 @@ mod tests {
     use std::collections::HashMap;
     use std::net::SocketAddr;
     use std::sync::LazyLock;
+    use futures::StreamExt;
+    use reqwest_streams::JsonStreamResponse;
     use tokio::task::JoinHandle;
 
     /// Select a port, initialize a fresh cache directory,
@@ -103,15 +105,15 @@ mod tests {
     async fn test() {
         let (addr, _guard) = set_up().await;
 
-        let response: Vec<JsonPackage> = CLIENT
+        let response = CLIENT
             .get(format!("http://{}/query", addr))
             .query(&[
                 ("url", "https://deb.debian.org/debian/dists/stable/main/source/"),
             ])
             .send().await.unwrap()
-            .json().await.unwrap();
+            .json_array_stream::<JsonPackage>(usize::MAX);
 
-        log::info!("{response:#?}");
-        assert!(response.len() > 100_000);
+        let response_len = response.count().await;
+        assert!(response_len > 100_000);
     }
 }

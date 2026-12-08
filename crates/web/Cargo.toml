@@ -20,6 +20,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 axum-streams = { version = "0.31.0", features = ["json"] }
 futures = "0.3.34"
 serde = "1.0.229"
+reqwest-streams = { version = "0.21.0", features = ["json"] }
 
 [dev-dependencies]
 reqwest = { version = "0.13.5", features = ["query", "json"] }
