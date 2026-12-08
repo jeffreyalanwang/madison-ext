@@ -1,5 +1,6 @@
 use anyhow::ensure;
-use futures::future::try_join_all;
+use auto_enums::auto_enum;
+use futures::{Stream, StreamExt, stream};
 use reqwest::IntoUrl;
 use std::{slice, sync::Arc, vec};
 use url::Url;
@@ -440,7 +441,10 @@ fn sort_key(package_index_ref: &ReleaseFileRef) -> impl Ord + use<> {
 
 /// # Errors
 /// In the case of cache, fetch, or parse error.
-pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result<Vec<Deb822Document>> {
+pub async fn run(
+    env: &Env,
+    Args { url, sca, packages }: Args,
+) -> anyhow::Result<impl Stream<Item = anyhow::Result<Deb822Document>> + use<>> {
     use crate::cache::get_updated_package_indexes;
 
     let url = parse_as_base_url(url)?;
@@ -449,26 +453,20 @@ pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result
     files.sort_by_key(|(metadata, _)| sort_key(metadata));
 
     let packages = Arc::new(packages);
-    let filtered_packages = try_join_all(files.into_iter().map(async |(metadata, file)| {
+    let filtered_packages = stream::iter(files).flat_map(move |(metadata, file)| {
         let packages = packages.clone();
 
         let sca = collection_info(&metadata).to_deep_owned();
         let flat_map = move |x| Some(x)
             .filter(|x| packages.matches(x))
             .map(|x| deb822_transform::package_index::add_sca_entries(
-                x, 
+                x,
                 sca.as_ref().map(|x| x.as_refs())
             ));
 
         log::info!("Processing file {}", metadata.hash);
-        let out = tokio::spawn(deb822_transform::package_index::read_and_filter_file(file, flat_map)).await?;
-        log::info!("Done processing file {}", metadata.hash);
-        out
-    }))
-    .await?
-    .into_iter()
-    .flatten()
-    .collect();
+        deb822_transform::package_index::read_and_filter_file(file, flat_map).map(|x| x.map_err(Into::into))
+    });
 
     Ok(filtered_packages)
 
@@ -476,17 +474,22 @@ pub async fn run(env: &Env, Args { url, sca, packages }: Args) -> anyhow::Result
 }
 
 #[cfg(feature = "suggest")]
+#[auto_enum]
 pub async fn suggest<const WITH_FETCH: bool>(
     env: &Env,
     Args { url, sca, packages }: Args,
     partial_input: SuggestibleField,
-) -> anyhow::Result<Vec<String>> {
+) -> anyhow::Result<impl Stream<Item = anyhow::Result<String>> + use<WITH_FETCH>> {
     use crate::cache::no_update;
     use SuggestibleField::*;
 
-    match partial_input {
-        Url(partial_input) => Ok(no_update::get_urls_starting_with(env, partial_input).await?),
-        _ if url.is_empty() => Ok(Vec::new()),
+    #[auto_enum(futures03::Stream)]
+    let out = match partial_input {
+        Url(partial_input) => {
+            let suggestions = no_update::get_urls_starting_with(env, partial_input).await?;
+            stream::iter(suggestions).map(Ok)
+        }
+        _ if url.is_empty() => stream::empty(),
 
         Sca(partial_input) => {
             let url = parse_as_base_url(url)?;
@@ -494,12 +497,12 @@ pub async fn suggest<const WITH_FETCH: bool>(
             let mut file_refs = no_update::get_package_index_refs::<WITH_FETCH>(env, url).await?;
             file_refs.sort_by_key(sort_key);
 
-            let filtered = file_refs
+            let filtered: Vec<_> = file_refs
                 .into_iter()
                 .filter_map(|file_ref| sca.autocomplete_matches(file_ref, &partial_input))
                 .collect();
 
-            Ok(filtered)
+            stream::iter(filtered).map(Ok)
         }
 
         Packages(partial_input) => {
@@ -511,22 +514,16 @@ pub async fn suggest<const WITH_FETCH: bool>(
 
             let packages = Arc::new(packages);
             let partial_input = Arc::new(partial_input);
-            let package_names = try_join_all(files.into_iter().map(async |(metadata, file)| {
+            stream::iter(files).flat_map(move |(ReleaseFileRef { hash, .. }, file)| {
                 let packages = packages.clone();
                 let partial_input = partial_input.clone();
                 let flat_map = move |x| packages.autocomplete_matches(x, partial_input.as_ref());
-                
-                log::info!("Processing file {}", metadata.hash);
-                let out = tokio::spawn(deb822_transform::package_index::read_and_filter_file(file, flat_map)).await?;
-                log::info!("Done processing file {}", metadata.hash);
-                out
-            }))
-            .await?
-            .into_iter()
-            .flatten()
-            .collect();
 
-            Ok(package_names)
+                log::info!("Processing file {}", hash);
+                deb822_transform::package_index::read_and_filter_file(file, flat_map).map(|x| x.map_err(Into::into))
+            })
         }
-    }
+    };
+
+    Ok(out)
 }

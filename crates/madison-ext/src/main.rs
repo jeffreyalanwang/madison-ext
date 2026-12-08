@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use futures::StreamExt;
 
 fn get_cli_matches() -> clap::ArgMatches {
     use clap::{arg, Command, ArgAction, ValueHint};
@@ -89,6 +90,7 @@ fn init_logging() {
 async fn main() {
     use madison_ext::Env;
     use madison_ext::run;
+    use std::pin::pin;
 
     init_logging();
 
@@ -99,7 +101,8 @@ async fn main() {
     };
     let args = extract_args(&arg_matches);
 
-    let results = run(&env, args).await;
-
-    println!("{results:#?}");
+    let mut results = pin!(run(&env, args).await.unwrap());
+    while let Some(result) = results.next().await {
+        println!("{result:#?}");
+    }
 }

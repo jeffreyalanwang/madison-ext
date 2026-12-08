@@ -363,6 +363,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
+name = "auto_enums"
+version = "0.8.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b9074f2376d0e79a52581f29bf4344601362925d3527fd7070af17b1d7a1f79"
+dependencies = [
+ "derive_utils",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -453,6 +465,23 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "axum-streams"
+version = "0.31.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13de1faf5d0c855c30e3d63932ae867559e05f149f0fd68ca57202f08987dac9"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures",
+ "http",
+ "http-body",
+ "http-body-util",
+ "http-streams-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -981,6 +1010,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "derive_utils"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc05a5d33db20c784f873e84934ad94bb209a090987ac5f62fede2c178234f23"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1441,6 +1481,20 @@ dependencies = [
  "http",
  "http-body",
  "pin-project-lite",
+]
+
+[[package]]
+name = "http-streams-core"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4cb8a3bc91228c3fe2e1c92ab403839ca359fe7a4a34f03271eb44ad6bd387bd"
+dependencies = [
+ "bytes",
+ "futures",
+ "mime",
+ "serde",
+ "serde_json",
+ "tokio-util",
 ]
 
 [[package]]
@@ -1963,6 +2017,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-compression",
+ "auto_enums",
  "chrono",
  "clap",
  "console-subscriber",
@@ -4213,11 +4268,14 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "axum-streams",
  "clap",
+ "futures",
  "log",
  "madison-ext",
  "percent-encoding",
  "reqwest",
+ "serde",
  "serde_json",
  "test-log",
  "tokio",

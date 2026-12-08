@@ -6,12 +6,13 @@ use std::{pin::Pin, task::{Context, Poll}};
 use try_stream_wrapper::TryStreamWrapper;
 
 mod try_stream_wrapper {
+    use crate::ready_and_next;
     use futures::channel::oneshot;
     use futures::channel::oneshot::{Receiver, Sender};
     use futures::{Stream, TryStream};
     use pin_project::pin_project;
     use std::pin::Pin;
-    use std::task::{Context, Poll, ready};
+    use std::task::{Context, Poll};
 
     /// Wraps a [`TryStream`] `source` and returns its unwrapped values until
     /// `St` yields an error. Then, moves the error to `error_out`.
@@ -47,13 +48,12 @@ mod try_stream_wrapper {
                 return Poll::Pending;
             }
 
-            match ready!(this.source.try_poll_next(cx)) {
-                Some(Err(error)) => {
+            match ready_and_next!(this.source.try_poll_next(cx)) {
+                Err(error) => {
                     let _ = this.error_out.take().unwrap().send(error);
                     Poll::Pending
                 }
-                Some(Ok(value)) => Poll::Ready(Some(value)),
-                None => Poll::Ready(None),
+                Ok(value) => Poll::Ready(Some(value)),
             }
         }
 
@@ -86,8 +86,8 @@ impl<Fut: Future, E> Future for TryStreamHandler<Fut, E> {
     }
 }
 
-pub trait TryStreamExt<St: TryStream> {
-    /// Filter this [TryStream] by unwrapping all values before passing them 
+pub trait TryStreamExt: TryStream + Sized {
+    /// Filter this [TryStream] by filtering all values before passing them
     /// to a stream-consuming async function `f`. Return a future which resolves
     /// to `Some(r)` where `r` is the return value of `f`, if it successfully
     /// collects the [TryStream]. If the [TryStream] returns any error, `f`'s
@@ -95,22 +95,17 @@ pub trait TryStreamExt<St: TryStream> {
     /// the scope of this function) and the error is returned.
     fn try_consume<Fut: Future>(
         self,
-        f: impl FnOnce(TryStreamWrapper<St>) -> Fut,
-    ) -> impl Future<Output = Result<Fut::Output, St::Error>>;
-}
+        f: impl FnOnce(TryStreamWrapper<Self>) -> Fut,
+    ) -> impl Future<Output = Result<Fut::Output, Self::Error>> {
 
-impl<St: TryStream> TryStreamExt<St> for St {
-    fn try_consume<Fut: Future>(
-        self,
-        f: impl FnOnce(TryStreamWrapper<St>) -> Fut,
-    ) -> impl Future<Output = Result<Fut::Output, St::Error>> {
-
-        let (try_stream_wrapper, error_out) = 
+        let (try_stream_wrapper, error_out) =
             TryStreamWrapper::new(self);
-        
+
         TryStreamHandler {
             future: f(try_stream_wrapper),
             error_out,
         }
     }
 }
+
+impl<St: TryStream> TryStreamExt for St {}

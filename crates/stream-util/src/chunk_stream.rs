@@ -1,12 +1,12 @@
-use futures::{stream, Stream, StreamExt as _, FutureExt};
+use async_stream::stream;
+use futures::Stream;
 use pin_project::pin_project;
+use std::pin::pin;
 use std::{
     num::NonZeroUsize,
     pin::Pin,
     task::{Context, Poll, ready},
 };
-use std::pin::pin;
-use async_stream::stream;
 
 #[derive(Default, Copy, Clone, Debug, PartialEq)]
 enum State {
@@ -195,17 +195,11 @@ where
             }
         }
     }
-
-    pub fn flat_map<FMap, I>(self, flat_map: FMap) -> impl Stream<Item = I::Item>
-    where
-        FMap: AsyncFnMut(Pin<&mut DelimitedStreamWrapper<St, F>>) -> I,
-        I: IntoIterator,
-    {
-        self.map(flat_map).map(stream::iter).flatten()
-    }
 }
 
 pub trait StreamExt: Stream + Sized {
+    /// # Arguments
+    /// * `delimiter` Returns true for a stream item that is a delimiter.
     fn chunk_by_delimiter<F>(self, delimiter: F) -> ChunkByDelimiter<Self, F>
     where
         F: Fn(&Self::Item) -> bool,

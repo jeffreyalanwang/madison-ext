@@ -14,6 +14,7 @@ use madison_ext::package_filter::PackageFilter;
 use madison_ext::{Args, Deb822Document, Deb822Value, run};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
+use futures::StreamExt;
 
 fn package_name(package: &Deb822Document) -> String {
     package.into_iter().find_map(|(key, value)| {
@@ -40,10 +41,14 @@ async fn no_filters() {
     };
 
     // Execute
-    let result_packages = run(&test.run_env, args).await.unwrap();
+    let result_packages = run(&test.run_env, args)
+        .await
+        .unwrap().map(|x| x.unwrap());
+    let result_package_names_set: HashSet<_> = result_packages
+        .map(|x| package_name(&x))
+        .collect().await;
 
     // Assert
-    let result_package_names_set: HashSet<_> = result_packages.iter().map(package_name).collect();
     assert!(result_package_names_set.len() > 100_000);
 }
 
@@ -66,7 +71,10 @@ async fn filters_by_sca() {
     };
     
     // Execute
-    let packages = run(&test.run_env, args).await.unwrap();
+    let packages: Vec<_> = run(&test.run_env, args)
+        .await
+        .unwrap().map(|x| x.unwrap())
+        .collect().await;
 
     // Assert
     log::info!("{packages:#?}");
@@ -90,10 +98,14 @@ async fn filters_by_package_name() {
     };
     
     // Execute
-    let packages = run(&test.run_env, args).await.unwrap();
+    let packages = run(&test.run_env, args)
+        .await
+        .unwrap().map(|x| x.unwrap());
+    let actual_package_names: HashSet<_> = packages
+        .map(|x| package_name(&x))
+        .collect().await;
 
     // Assert
-    let actual_package_names: HashSet<_> = packages.iter().map(package_name).collect();
     assert_eq!(actual_package_names, package_names);
 }
 
@@ -119,18 +131,17 @@ async fn uses_cache_on_second_call() {
 
     // Initial request to populate cache
     let first = run(&test.run_env, args.clone()).await.unwrap();
-    let first_len = first.len();
+    let first_len = first.count().await;
     let served_after_first = test.served.load(Ordering::SeqCst);
     assert!(first_len > 0);
     assert!(served_after_first >= 2);
-    drop(first); // free up memory for `second`
 
     // Execute second call
     let second = run(&test.run_env, args.clone()).await.unwrap();
+    let second_len = second.count().await;
     let served_after_second = test.served.load(Ordering::SeqCst);
-    
+
     // Assert
-    let second_len = second.len();
     assert!(second_len > 0);
     assert_eq!(first_len, second_len);
     assert_eq!(
@@ -158,7 +169,10 @@ async fn returned_packages_include_sca_info() {
     };
     
     // Execute
-    let packages = run(&test.run_env, args).await.unwrap();
+    let packages: Vec<_> = run(&test.run_env, args)
+        .await
+        .unwrap().map(|x| x.unwrap())
+        .collect().await;
     assert!(!packages.is_empty());
 
     // Assert

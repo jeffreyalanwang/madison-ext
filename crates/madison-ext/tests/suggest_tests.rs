@@ -2,7 +2,7 @@
 mod common;
 
 use std::sync::atomic::Ordering;
-
+use futures::StreamExt;
 use madison_ext::{Args, SuggestibleField, collection_coords, run, suggest};
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
@@ -22,10 +22,13 @@ async fn suggest_url_from_cache() {
         sca: CollectionFilter::default(),
         packages: PackageFilter::default(),
     };
-    let _ = run(&test.run_env, args).await.unwrap();
+    run(&test.run_env, args)
+        .await
+        .unwrap().map(|x| x.unwrap())
+        .for_each(|_| async {}).await;
 
     // Execute
-    let suggestions = suggest::<false>(
+    let suggestions: Vec<_> = suggest::<false>(
         &test.run_env,
         Args {
             url: "".to_string(),
@@ -35,7 +38,8 @@ async fn suggest_url_from_cache() {
         SuggestibleField::Url("".to_string()),
     )
     .await
-    .unwrap();
+    .unwrap().map(|x| x.unwrap())
+    .collect().await;
 
     let suggestion = {
         assert_eq!(suggestions.len(), 1);
@@ -54,7 +58,7 @@ async fn suggest_with_fetch() {
     let test = LocalMirrorTestEnv::set_up().await;
 
     // Execute
-    let suggestions = suggest::<true>(
+    let suggestions: Vec<_> = suggest::<true>(
         &test.run_env,
         Args {
             url: test.transform_url(TEST_QUERY_URL).to_string(),
@@ -64,7 +68,8 @@ async fn suggest_with_fetch() {
         SuggestibleField::Sca(collection_coords::SuggestibleField::Suite("stabl".to_string())),
     )
     .await
-    .unwrap();
+    .unwrap().map(|x| x.unwrap())
+    .collect().await;
 
     assert!(suggestions.len() > 0);
     for suggestion in suggestions {

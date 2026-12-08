@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 mod routes;
 mod request;
+mod response;
 
 #[derive(Debug, Parser)]
 pub struct Cli {

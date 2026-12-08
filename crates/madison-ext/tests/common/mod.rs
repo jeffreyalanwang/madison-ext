@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use std::sync::{Arc, atomic::AtomicUsize};
 
 use madison_ext::CacheGuard;
@@ -16,33 +18,33 @@ pub const TEST_QUERY_PACKAGES: [&str; 2] = [
     "ocaml",
 ];
 
-// pub struct BasicTestEnv {
-//     pub run_env: madison_ext::Env,
+pub struct BasicTestEnv {
+    pub run_env: madison_ext::Env,
 
-//     #[allow(unused)]
-//     cache_guard: CacheGuard,
-// }
+    #[allow(unused)]
+    cache_guard: CacheGuard,
+}
 
-// impl Drop for BasicTestEnv {
-//     fn drop(&mut self) {
-//         // by declaration,
-//         // [cache_guard] will be dropped
-//     }
-// }
-//
-// impl BasicTestEnv {
-//     pub async fn set_up() -> Self {
-//         let (run_env, cache_guard) = madison_ext::Env::auto_id_test().await;
-//         Self {
-//             run_env,
-//             cache_guard,
-//         }
-//     }
-//
-//     pub fn transform_url(&self, url: impl IntoUrl) -> Url {
-//         url.into_url().unwrap()
-//     }
-// }
+impl Drop for BasicTestEnv {
+    fn drop(&mut self) {
+        // by declaration,
+        // [cache_guard] will be dropped
+    }
+}
+
+impl BasicTestEnv {
+    pub async fn set_up() -> Self {
+        let (run_env, cache_guard) = madison_ext::Env::auto_id_test().await;
+        Self {
+            run_env,
+            cache_guard,
+        }
+    }
+
+    pub fn transform_url(&self, url: impl IntoUrl) -> Url {
+        url.into_url().unwrap()
+    }
+}
 
 pub struct LocalMirrorTestEnv {
     pub url: Url,

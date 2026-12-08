@@ -1,18 +1,19 @@
-use futures::StreamExt;
+use super::parse;
 use crate::collection_coords::CollectionCoords;
 use crate::consts::PRESERVE_KEYS;
 use crate::{Deb822Document, Deb822Value};
 use futures::io::BufReader;
 use futures::{AsyncBufRead, AsyncBufReadExt, AsyncRead, TryStreamExt as _};
+use futures::Stream;
 use std::{future, io};
 use stream_util::async_files::LinesStreamExt as _;
 use stream_util::chunk_stream::StreamExt as _;
+use stream_util::flatten_results::StreamExt as _;
 use stream_util::try_stream_handler::TryStreamExt as _;
-use super::parse;
 
 fn should_take(line: &str) -> bool {
     PRESERVE_KEYS.iter().any(|key| line.starts_with(key))
-    || line.trim().is_empty()
+        || line.trim().is_empty()
 }
 
 /// Filter a package index into one that only contains the required data.
@@ -31,24 +32,23 @@ pub fn minify(
 
 /// Read, parse, and filter a single package index file.
 /// Returns a list of packages.
-pub async fn read_and_filter_file<R, F>(file: impl AsyncRead, mut flat_map: F) -> io::Result<Vec<R::Item>>
+pub fn read_and_filter_file<R, F>(file: impl AsyncRead, mut flat_map: F) -> impl Stream<Item = io::Result<R::Item>>
 where
     F: FnMut(Deb822Document) -> R,
     R: IntoIterator,
 {
     BufReader::new(file)
     .lines()
-    .try_consume(async |st| {
-        st
-        .chunk_by_delimiter(String::is_empty)
-        .flat_map(async move |section| {
+    .chunk_by_delimiter(|x| x.as_ref().map(String::is_empty).unwrap_or(false))
+    .map(async move |section| {
+        section
+        .try_consume(async |section| {
             let package = parse::collect_from_lines(section).await;
             flat_map(package)
         })
-        .collect()
         .await
     })
-    .await
+    .flatten_iter_results()
 }
 
 /// Does not modify if no collection coords are provided

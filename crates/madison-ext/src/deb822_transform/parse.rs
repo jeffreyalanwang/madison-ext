@@ -4,6 +4,7 @@ use futures::{Stream, StreamExt as _};
 use pin_project::pin_project;
 use std::pin::Pin;
 use std::task::{Context, Poll, ready};
+use stream_util::ready_and_next;
 
 #[pin_project]
 #[must_use = "streams do nothing unless polled"]
@@ -36,25 +37,6 @@ fn parse_key_line(line: &str) -> Deb822Entry {
         (key.into(), same_line_value.into())
     } else {
         (key.into(), Deb822Value::Entries(Vec::new()))
-    }
-}
-
-/// Like [ready] but also propagates return of [`Option::None`].
-/// In other words, causes this stream to immediately terminate
-/// if the inner stream terminates.
-macro_rules! ready_and_next {
-    ($e:expr) => {
-        match $e {
-            Poll::Ready(option) => match option {
-                Option::Some(v) => v,
-                Option::None => {
-                    return Poll::Ready(Option::None)
-                },
-            },
-            Poll::Pending => {
-                return Poll::Pending;
-            }
-        }
     }
 }
 

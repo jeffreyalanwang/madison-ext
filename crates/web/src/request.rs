@@ -1,5 +1,5 @@
 use axum::extract::FromRequestParts;
-use axum::http::Uri;
+use axum::http::{StatusCode, Uri};
 use axum::http::request::Parts;
 use std::collections::HashMap;
 use percent_encoding::percent_decode_str;
@@ -84,20 +84,20 @@ fn extract_suggest(query: &mut Query) -> Option<madison_ext::SuggestibleField> {
 }
 
 impl<T: Sync> FromRequestParts<T> for QueryArgs {
-    type Rejection = ();
+    type Rejection = StatusCode;
     async fn from_request_parts(parts: &mut Parts, _: &T) -> Result<Self, Self::Rejection> {
         let mut query = (&parts.uri).into();
-        let args = extract_args(&mut query).ok_or(())?;
+        let args = extract_args(&mut query).ok_or(StatusCode::BAD_REQUEST)?;
         Ok(Self(args))
     }
 }
 
 impl<T: Sync> FromRequestParts<T> for SuggestArgs {
-    type Rejection = ();
+    type Rejection = StatusCode;
     async fn from_request_parts(parts: &mut Parts, _: &T) -> Result<Self, Self::Rejection> {
         let mut query = (&parts.uri).into();
-        let args = extract_args(&mut query).ok_or(())?;
-        let suggest = extract_suggest(&mut query).ok_or(())?;
+        let args = extract_args(&mut query).ok_or(StatusCode::BAD_REQUEST)?;
+        let suggest = extract_suggest(&mut query).ok_or(StatusCode::BAD_REQUEST)?;
         Ok(Self(args, suggest))
     }
 }
