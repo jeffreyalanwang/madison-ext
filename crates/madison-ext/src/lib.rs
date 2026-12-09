@@ -1,6 +1,7 @@
 use anyhow::ensure;
-use futures::{Stream, StreamExt, stream};
+use futures::{Stream, StreamExt, TryStreamExt as _, stream};
 use reqwest::IntoUrl;
+use std::collections::BTreeSet;
 use std::ops::{Deref, DerefMut};
 use std::{sync::Arc, vec};
 use url::Url;
@@ -488,7 +489,7 @@ pub async fn suggest<const WITH_FETCH: bool>(
     let out = match partial_input {
         Url(partial_input) => {
             let suggestions = no_update::get_urls_starting_with(env, partial_input).await?;
-            stream::iter(suggestions).map(Ok)
+            stream::iter(suggestions).map(anyhow::Result::Ok)
         }
         _ if url.is_empty() => stream::empty(),
 
@@ -521,10 +522,13 @@ pub async fn suggest<const WITH_FETCH: bool>(
                 let flat_map = move |x| packages.autocomplete_matches(x, partial_input.as_ref());
 
                 log::info!("Processing file {}", hash);
-                deb822_transform::package_index::read_and_filter_file(file, flat_map).map(|x| x.map_err(Into::into))
+                deb822_transform::package_index::read_and_filter_file(file, flat_map)
             })
         }
     };
+
+    let out: BTreeSet<_> = out.take(1_000).try_collect().await?;
+    let out = stream::iter(out).map(Ok);
 
     Ok(out)
 }

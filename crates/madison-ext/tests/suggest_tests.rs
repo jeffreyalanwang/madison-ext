@@ -1,9 +1,10 @@
 
 mod common;
 
+use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 use futures::StreamExt;
-use madison_ext::{Args, SuggestibleField, collection_coords, run, suggest};
+use madison_ext::{Args, SuggestibleField, collection_coords, package_filter, run, suggest};
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
 
@@ -76,4 +77,59 @@ async fn suggest_with_fetch() {
         assert!(suggestion.starts_with("stable"))
     }
     assert!(test.served.load(Ordering::SeqCst) < 100, "Should not have served package index files")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[test_log::test]
+async fn test_suggest_deduplicates_results() {
+    let test = LocalMirrorTestEnv::set_up().await;
+
+    // Execute
+    let mut suggestions = suggest::<true>(
+        &test.run_env,
+        Args {
+            url: test.transform_url(TEST_QUERY_URL).to_string(),
+            sca: CollectionFilter { 
+                suite: vec!["stable".to_owned()], 
+                component: vec!["main".to_owned()],
+                architecture: vec!["amd64".to_owned(), "aarch64".to_owned()],
+            },
+            packages: PackageFilter::default(),
+        },
+        SuggestibleField::Packages(package_filter::SuggestibleField::PackageNames("bash".to_string())),
+    )
+    .await
+    .unwrap().map(|x| x.unwrap());
+
+    let mut encountered = HashSet::new();
+    while let Some(s) = suggestions.next().await {
+        let is_new = encountered.insert(s);
+        assert!(is_new);
+    }
+    assert!(!encountered.is_empty());
+}
+
+#[tokio::test]
+#[test_log::test]
+async fn test_suggest_respects_max_count() {
+    let test = LocalMirrorTestEnv::set_up().await;
+
+    // Execute
+    let mut suggestions = suggest::<true>(
+        &test.run_env,
+        Args {
+            url: test.transform_url(TEST_QUERY_URL).to_string(),
+            sca: CollectionFilter { 
+                suite: vec!["stable".to_owned()], 
+                component: vec!["main".to_owned()],
+                architecture: vec!["amd64".to_owned(), "aarch64".to_owned()],
+            },
+            packages: PackageFilter::default(),
+        },
+        SuggestibleField::Packages(package_filter::SuggestibleField::PackageNames("".to_string())),
+    )
+    .await
+    .unwrap().map(|x| x.unwrap());
+
+    assert_eq!(suggestions.count().await, 1000);
 }

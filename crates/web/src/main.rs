@@ -60,7 +60,7 @@ async fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::net::SocketAddr;
     use std::sync::LazyLock;
     use futures::StreamExt;
@@ -102,7 +102,7 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     #[test_log::test]
-    async fn test() {
+    async fn test_query() {
         let (addr, _guard) = set_up().await;
 
         let response = CLIENT
