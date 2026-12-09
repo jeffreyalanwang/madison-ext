@@ -1,26 +1,20 @@
 use crate::{consts::{BZ2_EXTENSIONS, GZ_EXTENSIONS, XZ_EXTENSIONS}, http::HTTP_CLIENT};
-use stream_util::async_files::BytesTryStreamExt as _;
 use anyhow::Context;
-use async_compression::futures::bufread::{BzDecoder, GzipDecoder, XzDecoder};
 use futures::{AsyncBufRead, AsyncRead};
 use reqwest::Response;
-use std::pin::Pin;
+use stream_util::async_files::BytesTryStreamExt as _;
+use stream_util::decompress::Decompress;
 use url::Url;
 
-fn decompress_by_basename<'read>(basename: &str, buf_read: impl AsyncBufRead + Send + 'read) -> Pin<Box<dyn AsyncRead + Send + 'read>> {
+fn decompress_by_basename<T>(basename: &str, buf_read: T) -> Decompress<T>
+where
+    T: AsyncBufRead,
+{
     match basename {
-        _ if XZ_EXTENSIONS.iter().any(|ext| basename.ends_with(ext)) => {
-            Box::pin(XzDecoder::new(buf_read))
-        }
-        _ if GZ_EXTENSIONS.iter().any(|ext| basename.ends_with(ext)) => {
-            Box::pin(GzipDecoder::new(buf_read))
-        }
-        _ if BZ2_EXTENSIONS.iter().any(|ext| basename.ends_with(ext)) => {
-            Box::pin(BzDecoder::new(buf_read))
-        }
-        _ => {
-            Box::pin(buf_read)
-        }
+        _ if XZ_EXTENSIONS.iter().any(|ext| basename.ends_with(ext)) => Decompress::xz(buf_read),
+        _ if GZ_EXTENSIONS.iter().any(|ext| basename.ends_with(ext)) => Decompress::gzip(buf_read),
+        _ if BZ2_EXTENSIONS.iter().any(|ext| basename.ends_with(ext)) => Decompress::bz(buf_read),
+        _ => Decompress::passthrough(buf_read),
     }
 }
 

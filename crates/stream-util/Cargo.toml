@@ -7,7 +7,9 @@ edition = "2024"
 workspace = true
 
 [dependencies]
+macros = { path = "../macros" }
 futures = { version = "0.3.34", features = ["alloc"] }
 tokio-util = { version = "0.7.20", features = ["compat", "io"] }
 pin-project = "1.1.13"
 async-stream = "0.3.6"
+async-compression = { version = "0.4.51", features = ["futures-io", "bzip2", "gzip", "xz"] }

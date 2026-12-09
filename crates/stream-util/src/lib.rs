@@ -2,6 +2,7 @@ pub mod try_stream_handler;
 pub mod async_files;
 pub mod chunk_stream;
 pub mod flatten_results;
+pub mod decompress;
 
 /// Like [ready] but also propagates return of [`Option::None`].
 /// In other words, causes this stream to immediately terminate
