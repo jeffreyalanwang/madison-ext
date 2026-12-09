@@ -1,5 +1,4 @@
 use anyhow::ensure;
-use auto_enums::auto_enum;
 use futures::{Stream, StreamExt, stream};
 use reqwest::IntoUrl;
 use std::ops::{Deref, DerefMut};
@@ -476,7 +475,7 @@ pub async fn run(
 }
 
 #[cfg(feature = "suggest")]
-#[auto_enum]
+#[auto_enums::auto_enum]
 pub async fn suggest<const WITH_FETCH: bool>(
     env: &Env,
     Args { url, sca, packages }: Args,

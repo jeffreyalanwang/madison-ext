@@ -14,6 +14,10 @@ required-features = ["bin-deps"]
 name = "suggest_tests"
 required-features = ["suggest"]
 
+[[bench]]
+name = "run_mem_bench"
+harness = false
+
 [features]
 bin-deps = ["dep:clap", "dep:tracing-subscriber"]
 suggest = []
@@ -52,3 +56,4 @@ test-case = "3.4.1"
 test-log = "0.2.21"
 tokio = { version = "1.54.0", features = ["tracing"] }
 console-subscriber = "0.5.0"
+divan = "0.1.21"
