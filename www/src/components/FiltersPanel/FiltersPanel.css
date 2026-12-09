@@ -6,8 +6,6 @@
 
 .checkbox-groups {
     min-height: 5rem;
-    flex-basis: 0;
-    flex-grow: 1;
     > .checkbox-group {
         overflow-y: auto;
     }

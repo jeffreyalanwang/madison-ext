@@ -14,7 +14,8 @@ legend {
 .filters {
     display: flex;
     flex-direction: column;
-    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
 
     > .loading-indicator {
         align-self: center;
