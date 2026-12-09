@@ -2,7 +2,8 @@ use anyhow::ensure;
 use auto_enums::auto_enum;
 use futures::{Stream, StreamExt, stream};
 use reqwest::IntoUrl;
-use std::{slice, sync::Arc, vec};
+use std::ops::{Deref, DerefMut};
+use std::{sync::Arc, vec};
 use url::Url;
 
 use collection_coords::{CollectionFilter, collection_info};
@@ -36,29 +37,24 @@ where
 pub type Deb822Entry = (String, Deb822Value);
 
 #[derive(Debug, Clone)]
-pub struct Deb822Document(pub Vec<Deb822Entry>);
+pub struct Deb822Document(Vec<Deb822Entry>);
 
+impl Deref for Deb822Document {
+    type Target = Vec<Deb822Entry>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl DerefMut for Deb822Document {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
 impl IntoIterator for Deb822Document {
     type Item = Deb822Entry;
     type IntoIter = vec::IntoIter<Self::Item>;
     fn into_iter(self) -> Self::IntoIter {
-        let Self(inner) = self;
-        inner.into_iter()
-    }
-}
-
-impl Deb822Document {
-    pub fn iter(&self) -> slice::Iter<'_, Deb822Entry> {
-        self.into_iter()
-    }
-}
-
-impl<'a> IntoIterator for &'a Deb822Document {
-    type Item = &'a Deb822Entry;
-    type IntoIter = slice::Iter<'a, Deb822Entry>;
-    fn into_iter(self) -> Self::IntoIter {
-        let Deb822Document(inner) = self;
-        inner.iter()
+        self.0.into_iter()
     }
 }
 
@@ -68,7 +64,7 @@ impl serde::Serialize for Deb822Document {
     where
         S: serde::Serializer,
     {
-        let mapped = self.into_iter().map(|(a, b)| (a, b));
+        let mapped = self.iter().map(|(a, b)| (a, b));
         serializer.collect_map(mapped)
     }
 }
@@ -403,7 +399,7 @@ pub mod package_filter {
 
     impl Filter<Deb822Document> for PackageFilter {
         fn matches(&self, item: &Deb822Document) -> bool {
-            item.into_iter().any(|entry| self.matches(entry))
+            item.iter().any(|entry| self.matches(entry))
         }
     }
 
@@ -457,12 +453,18 @@ pub async fn run(
         let packages = packages.clone();
 
         let sca = collection_info(&metadata).to_deep_owned();
-        let flat_map = move |x| Some(x)
+        let flat_map = move |x| {
+            Some(x)
             .filter(|x| packages.matches(x))
             .map(|x| deb822_transform::package_index::add_sca_entries(
                 x,
                 sca.as_ref().map(|x| x.as_refs())
-            ));
+            ))
+            .map(|mut x| {
+                x.shrink_to_fit();
+                x
+            })
+        };
 
         log::info!("Processing file {}", metadata.hash);
         deb822_transform::package_index::read_and_filter_file(file, flat_map).map(|x| x.map_err(Into::into))

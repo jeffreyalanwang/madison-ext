@@ -9,15 +9,15 @@
 mod common;
 
 use crate::common::{LocalMirrorTestEnv, TEST_QUERY_PACKAGES, TEST_QUERY_URL};
+use futures::StreamExt;
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
 use madison_ext::{Args, Deb822Document, Deb822Value, run};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
-use futures::StreamExt;
 
 fn package_name(package: &Deb822Document) -> String {
-    package.into_iter().find_map(|(key, value)| {
+    package.iter().find_map(|(key, value)| {
         if key == "Package" {
             let Deb822Value::Str(name) = value else {
                 panic!("Expected Package to be a string value")

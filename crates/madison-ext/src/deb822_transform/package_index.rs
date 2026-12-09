@@ -2,9 +2,9 @@ use super::parse;
 use crate::collection_coords::CollectionCoords;
 use crate::consts::PRESERVE_KEYS;
 use crate::{Deb822Document, Deb822Value};
+use futures::Stream;
 use futures::io::BufReader;
 use futures::{AsyncBufRead, AsyncBufReadExt, AsyncRead, TryStreamExt as _};
-use futures::Stream;
 use std::{future, io};
 use stream_util::async_files::LinesStreamExt as _;
 use stream_util::chunk_stream::StreamExt as _;
@@ -58,15 +58,15 @@ where
 /// the package index file (see `deb822_transform::package_index`).
 pub fn add_sca_entries<T>(mut to: Deb822Document, sca: Option<CollectionCoords<T>>) -> Deb822Document
 where
-    T: Into<String> + Into<Deb822Value>,
+    T: Into<Deb822Value>,
 {
     if let Some(sca) = sca {
         let CollectionCoords { suite, component, .. } = sca;
 
         // Add component before suite, as architecture comes before the rest,
         // and this way we preserve some sort of order there
-        to.0.push(("Component".to_owned(), component.into()));
-        to.0.push(("Suite".to_owned(), suite.into()));
+        to.push(("Component".to_owned(), component.into()));
+        to.push(("Suite".to_owned(), suite.into()));
     }
     to
 }
