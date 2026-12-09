@@ -8,7 +8,7 @@
 
 mod common;
 
-use crate::common::{LocalMirrorTestEnv, TEST_QUERY_PACKAGES, TEST_QUERY_URL};
+use crate::common::{BasicTestEnv, LocalMirrorTestEnv, NVIDIA_QUERY_URL, TEST_QUERY_PACKAGES, TEST_QUERY_URL};
 use futures::StreamExt;
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
@@ -182,4 +182,27 @@ async fn returned_packages_include_sca_info() {
         assert!(package.iter().any(|(key, _value)| key == "Component"));
         assert!(package.iter().any(|(key, _value)| key == "Architecture"));
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[test_log::test]
+async fn nvidia_live_repo_no_filters() {
+    let test = BasicTestEnv::set_up().await;
+    
+    let args = Args {
+        url: test.transform_url(NVIDIA_QUERY_URL).to_string(),
+        sca: CollectionFilter::default(),
+        packages: PackageFilter::default(),
+    };
+
+    // Execute
+    let result_packages = run(&test.run_env, args)
+        .await
+        .unwrap().map(|x| x.unwrap());
+    let count = result_packages
+        .inspect(|x| log::info!("{}", package_name(x)))
+        .count().await;
+
+    // Assert
+    assert!(count > 2_000, "Only found {count} packages");
 }

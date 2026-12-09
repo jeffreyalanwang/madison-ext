@@ -18,6 +18,8 @@ pub const TEST_QUERY_PACKAGES: [&str; 2] = [
     "ocaml",
 ];
 
+pub const NVIDIA_QUERY_URL: &str = "https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2604/x86_64/";
+
 pub struct BasicTestEnv {
     pub run_env: madison_ext::Env,
 
