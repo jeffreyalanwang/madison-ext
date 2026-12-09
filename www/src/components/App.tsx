@@ -8,7 +8,7 @@ import { StateAndSetter } from "../state/StateAndSetter.ts"
 import { Close } from "@material-symbols-svg/react"
 import * as data from "../data/index.ts"
 import { useState } from "react"
-import { deduplicatingCallback, useSingleBy, useUpdatedRef } from "../data/behavior"
+import { ABORT_SYMBOL, deduplicatingCallback, useSingleBy, useUpdatedRef } from "../data/behavior"
 
 export function App() {
     const [state, setState] = useState(() => new AppState())
@@ -24,8 +24,12 @@ export function App() {
             const loaded = await data.loadCollections(url, signal)
             setState(prev => prev.withLoadedFilters(loaded))
         } catch (e) {
-            console.error(e)
-            setState(prev => prev.withLoadedFiltersToNull())
+            if (e === ABORT_SYMBOL) {
+                console.debug("Canceled callback")
+            } else {
+                console.error(e)
+                setState(prev => prev.withLoadedFiltersToNull())
+            }
         }
     }))
     const onSearch = useSingleBy(() => deduplicatingCallback(async signal => {
@@ -39,8 +43,12 @@ export function App() {
             const loaded = await data.query(url, filters, signal)
             setState(prev => prev.withLoadedSearchResults(loaded))
         } catch (e: any) {
-            console.error(e)
-            setState(prev => prev.withErrorMessage(e.toString()))
+            if (e === ABORT_SYMBOL) {
+                console.debug("Canceled callback")
+            } else {
+                console.error(e)
+                setState(prev => prev.withErrorMessage(e.toString()))
+            }
         }
     }))
 

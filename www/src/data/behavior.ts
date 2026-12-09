@@ -1,15 +1,12 @@
 import { useEffect, useRef, type RefObject } from "react"
 
-const ABORT_SYMBOL = Symbol('Abort originating from behavior.ts')
+export const ABORT_SYMBOL = Symbol('Abort originating from behavior.ts')
 
 /**
  * Cancels a callback if it is called again before it finishes.
  * 
  * Debounce occurs via `AbortSignal`.
- * Note that this means, on cancel, the callback might throw DOMException('AbortError').
- * 
- * If the function manages to finish (including if it ignores
- * the provided `AbortSignal`), its value is returned.
+ * Note that this means, on cancel, the callback will throw DOMException('AbortError').
  *
  * @param callback A callback that is canceled by the provided `AbortSignal`.
  * @returns
@@ -19,12 +16,7 @@ export function deduplicatingCallback(callback: (signal: AbortSignal) => void | 
     return async () => {
         controller?.abort(ABORT_SYMBOL)
         controller = new AbortController()
-        try {
-            await callback(controller.signal)
-        } catch (e) {
-            if (e === ABORT_SYMBOL) return
-            else throw e
-        }
+        callback(controller.signal)
     }
 }
 
@@ -33,10 +25,7 @@ export function deduplicatingCallback(callback: (signal: AbortSignal) => void | 
  * call's abort signal. This is a superset of what `deduplicatingCallback` does.
  * 
  * Debounce occurs via `AbortSignal`.
- * Note that this means, on cancel, the callback might throw DOMException('AbortError').
- * 
- * If debounced/canceled, the function will not return, even if the inner
- * callback did return.
+ * Note that this means, on cancel, the callback will throw DOMException('AbortError').
  */
 export function debouncedCallback(callback: (signal: AbortSignal) => void | Promise<void>): { (): Promise<void>, cancel(): void } {
     let controller: AbortController | undefined = undefined
@@ -46,12 +35,7 @@ export function debouncedCallback(callback: (signal: AbortSignal) => void | Prom
 
         const signal = controller.signal // bind this invocation's AbortSignal before first await
         await new Promise(r => setTimeout(r, 500))
-        try {
-            callback(signal)
-        } catch (e) {
-            if (e === ABORT_SYMBOL) return
-            else throw e
-        }
+        callback(signal)
     }
     f.cancel = () => controller?.abort(ABORT_SYMBOL)
     return f

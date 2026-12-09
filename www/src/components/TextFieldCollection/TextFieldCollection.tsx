@@ -5,7 +5,7 @@ import { IconButton } from "../IconButton"
 import './TextFieldCollection.css'
 import { useId, useState } from "react"
 import type { KeyedArray } from "../../state/KeyedArray.ts"
-import { debouncedCallback, useSingleBy } from "../../data/behavior"
+import { ABORT_SYMBOL, debouncedCallback, useSingleBy, useUpdatedRef } from "../../data/behavior"
 
 export interface TextFieldCollectionInputEvents {
     /**
@@ -75,8 +75,15 @@ function SingleTextField({
     const id = useId()
     const [suggestions, setSuggestions] = useState<readonly string[]>()
 
-    const updateSuggestionsCallback = useSingleBy(() => debouncedCallback(signal => {
-        getSuggestions(signal).then(setSuggestions)
+    const getSuggestionsRef = useUpdatedRef(getSuggestions)
+    const updateSuggestionsCallback = useSingleBy(() => debouncedCallback(async signal => {
+        try {
+            let suggestions = await getSuggestionsRef.current(signal)
+            setSuggestions(suggestions)
+        } catch (e: any) {
+            if (e === ABORT_SYMBOL) console.debug("Canceled callback")
+            else throw e
+        }
     }))
 
     return <>

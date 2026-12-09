@@ -1,4 +1,4 @@
-import type { CollectionCoords, FiltersState } from "../state/FiltersState";
+import { FiltersState, type CollectionCoords } from "../state/FiltersState";
 import * as params from "./params";
 
 const ENDPOINT_BASE = new URL("http://madison-ext-web.northcentralus.cloudapp.azure.com/")
@@ -16,7 +16,7 @@ export async function loadCollections(repositoryUrl: URL, signal?: AbortSignal):
         [params.listSuites, params.listComponents, params.listArchitectures]
         .map(async getParams => {
             const requestUrl = urlWithParams(SUGGEST_ENDPOINT, getParams(repositoryUrl))
-            const response = await fetch(requestUrl, { signal });
+            const response = await fetch(requestUrl, { signal })
             return await response.json();
         })
     )
@@ -25,8 +25,8 @@ export async function loadCollections(repositoryUrl: URL, signal?: AbortSignal):
 
 export async function query(repositoryUrl: URL, filters: FiltersState, signal?: AbortSignal): Promise<Record<string, any>[]> {
     const requestUrl = urlWithParams(QUERY_ENDPOINT, params.query(repositoryUrl, filters))
-    const response = await fetch(requestUrl, { signal });
-    return await response.json();
+    const response = await fetch(requestUrl, { signal })
+    return await response.json()
 }
 
 export async function suggestPackageName(
@@ -36,6 +36,7 @@ export async function suggestPackageName(
     signal?: AbortSignal,
 ): Promise<string[]> {
     const requestUrl = urlWithParams(SUGGEST_ENDPOINT, params.suggestPackageName(repositoryUrl, packageNameIndex, filters))
-    const response = await fetch(requestUrl, { signal });
-    return await response.json();
+    const response = await fetch(requestUrl, { signal })
+    const result = await response.json()
+    return result
 }

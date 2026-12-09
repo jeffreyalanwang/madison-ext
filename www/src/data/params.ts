@@ -2,7 +2,7 @@ import type { FiltersState } from "../state/FiltersState";
 
 export function query(
     url: URL,
-    { suite, component, architecture, packageNames, sourceAndBinary }: FiltersState
+    { suite, component, architecture, packageNames, sourceAndBinary }: FiltersState,
 ): URLSearchParams {
     const out = new URLSearchParams();
 
@@ -29,7 +29,7 @@ export function query(
 export function suggestPackageName(
     url: URL,
     packageNameIndex: number,
-    filters: FiltersState
+    filters: FiltersState,
 ): URLSearchParams {
     const [otherFilters, packageNameInput] = filters.splicePackageNameAt(packageNameIndex)
 

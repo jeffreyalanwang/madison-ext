@@ -7,6 +7,8 @@ import { FiltersPanel } from "../FiltersPanel"
 import { IconButton } from '../IconButton'
 import "./Inputs.css"
 import { suggestPackageName } from "../../data/index.ts"
+import { useCallback } from "react"
+import { useUpdatedRef } from "../../data/behavior.ts"
 
 export interface InputsSubmitEvents {
     onSubmitRepositoryUrl: () => void
@@ -28,6 +30,13 @@ export function Inputs({
    filters, onSearch,
 }: InputsProps) {
     const shouldAllowSubmitRepositoryUrl = repositoryUrl.state.trim().length > 0
+    const getSuggestions = async (i: number, signal: AbortSignal) => {
+        const url = URL.parse(repositoryUrl.state)
+        const take_filters = !filters.loading && filters.value?.state
+        if (!url || !take_filters) return []
+        return suggestPackageName(url, i, take_filters, signal)
+    }
+
     return (
         <>
             <fieldset className='repository'>
@@ -59,12 +68,7 @@ export function Inputs({
                     {filters.value && 
                         <FiltersPanel 
                             {...filters.value} 
-                            getSuggestions={async (i, signal) => {
-                                const url = URL.parse(repositoryUrl.state)
-                                const take_filters = !filters.loading && filters.value?.state
-                                if (!url || !take_filters) return []
-                                return suggestPackageName(url, i, take_filters, signal)
-                            }}
+                            getSuggestions={getSuggestions}
                         />
                     }
                 </fieldset>
