@@ -1,4 +1,6 @@
 .panes-container {
+  --max-width: 750px;
+
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -7,7 +9,7 @@
     flex: 1;
     width: 100%;
     align-items: stretch;
-    max-width: 750px;
+    max-width: var(--max-width);
     padding-inline: 1rem;
     box-sizing: border-box;
   }
@@ -20,6 +22,12 @@
     align-items: stretch;
     > section {
       overflow-y: auto;
+      max-width: unset;
+      align-items: center;
+      > * {
+        width: stretch;
+        max-width: var(--max-width);
+      }
     }
   }
 }
@@ -58,6 +66,7 @@ section.input {
   justify-content: safe center;
   flex-direction: column;
   gap: 25px;
+  max-height: 100%;
 }
 
 section.search-results {

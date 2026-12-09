@@ -13,7 +13,7 @@ export function FiltersPanel({
         packageNames, sourceAndBinary,
     },
     setState,
-    getSuggestions
+    getSuggestions,
 }: FiltersPanelProps) {
     return <>
         <fieldset className="package-options">
