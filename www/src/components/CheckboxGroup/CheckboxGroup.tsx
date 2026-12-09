@@ -14,7 +14,7 @@ export function CheckboxGroup({
     return (
         <fieldset className="checkbox-group">
             <legend>{groupName}</legend>
-            {map.entries().map(([optionName, isChecked]) => (
+            {map.entries().toArray().map(([optionName, isChecked]) => (
                 <label key={optionName}>
                     <input
                         name={optionName}
