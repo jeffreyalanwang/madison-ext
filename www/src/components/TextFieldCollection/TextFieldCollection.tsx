@@ -5,7 +5,7 @@ import { IconButton } from "../IconButton"
 import './TextFieldCollection.css'
 import { useId, useState } from "react"
 import type { KeyedArray } from "../../state/KeyedArray.ts"
-import { debouncedCallback, useSingleBy } from "../../data/behavior.tsx"
+import { debouncedCallback, useSingleBy } from "../../data/behavior"
 
 export interface TextFieldCollectionInputEvents {
     /**

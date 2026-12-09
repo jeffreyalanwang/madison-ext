@@ -8,7 +8,7 @@ import { StateAndSetter } from "../state/StateAndSetter.ts"
 import { Close } from "@material-symbols-svg/react"
 import * as data from "../data/index.ts"
 import { useState } from "react"
-import { deduplicatingCallback, useSingleBy, useUpdatedRef } from "../data/behavior.tsx"
+import { deduplicatingCallback, useSingleBy, useUpdatedRef } from "../data/behavior"
 
 export function App() {
     const [state, setState] = useState(() => new AppState())

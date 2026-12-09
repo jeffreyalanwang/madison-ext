@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react"
 
-const ABORT_SYMBOL = Symbol('Abort originating from behavior.tsx')
+const ABORT_SYMBOL = Symbol('Abort originating from behavior.ts')
 
 /**
  * Cancels a callback if it is called again before it finishes.
