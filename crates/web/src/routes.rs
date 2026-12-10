@@ -3,6 +3,9 @@ use crate::response::StreamResponse;
 use axum::Router;
 use axum::extract::State;
 use std::sync::Arc;
+use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::compression::CompressionLayer;
+use tower_http::cors::CorsLayer;
 
 pub fn app(env: madison_ext::Env) -> Router {
     use axum::routing::get;
@@ -11,8 +14,9 @@ pub fn app(env: madison_ext::Env) -> Router {
         .route("/query", get(query))
         .route("/suggest", get(suggest))
         .with_state(Arc::new(env))
-    .layer(tower_http::compression::CompressionLayer::new())
-    .layer(tower_http::catch_panic::CatchPanicLayer::new())
+        .layer(CorsLayer::permissive())
+        .layer(CompressionLayer::new())
+        .layer(CatchPanicLayer::new())
 }
 
 #[axum::debug_handler]
@@ -28,8 +32,5 @@ async fn suggest(
     State(env): State<Arc<madison_ext::Env>>,
     SuggestArgs(args, suggest): SuggestArgs,
 ) -> StreamResponse {
-    async move {
-        let env = env;
-        madison_ext::suggest::<true>(&env, args, suggest).await
-    }.await.into()
+    madison_ext::suggest::<true>(&env, args, suggest).await.into()
 }
