@@ -1,5 +1,8 @@
+use axum_server::tls_rustls::RustlsAcceptor;
+use axum_server::tls_rustls::RustlsConfig;
 use clap::Parser;
 use clap::ValueHint;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
 mod routes;
@@ -23,7 +26,21 @@ pub struct Cli {
         env,
         default_value = "0.0.0.0:8000",
     )]
-    pub bind_addr: String,
+    pub bind_addr: SocketAddr,
+
+    #[arg(
+        long,
+        env,
+        value_hint = ValueHint::FilePath,
+    )]
+    pub tls_cert: PathBuf,
+
+    #[arg(
+        long,
+        env,
+        value_hint = ValueHint::FilePath,
+    )]
+    pub tls_key: PathBuf,
 
 }
 
@@ -47,14 +64,17 @@ fn init_logging() {
 async fn main() -> anyhow::Result<()> {
     init_logging();
 
-    let Cli { cache_dir, bind_addr } = Cli::parse();
+    let Cli { cache_dir, bind_addr, tls_cert, tls_key } = Cli::parse();
 
+    let tls_config = RustlsConfig::from_pem_file(tls_cert, tls_key).await?;
     let env = madison_ext::Env::init(cache_dir).await?;
 
-    let listener = tokio::net::TcpListener::bind(&bind_addr).await?;
-    log::info!("Listening on {}", bind_addr);
+    axum_server::bind(bind_addr)
+        .acceptor(RustlsAcceptor::new(tls_config))
+        .serve(routes::app(env).into_make_service())
+        .await?;
 
-    Ok(axum::serve(listener, routes::app(env)).await?)
+    Ok(())
 }
 
 #[cfg(test)]

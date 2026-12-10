@@ -1,7 +1,7 @@
 import { FiltersState, type CollectionCoords } from "../state/FiltersState"
 import * as params from "./params"
 
-const ENDPOINT_BASE = new URL("http://madison-ext-web.northcentralus.cloudapp.azure.com/")
+const ENDPOINT_BASE = new URL("https://madison-ext-web.northcentralus.cloudapp.azure.com/")
 const QUERY_ENDPOINT = new URL("query", ENDPOINT_BASE)
 const SUGGEST_ENDPOINT = new URL("suggest", ENDPOINT_BASE)
 
