@@ -91,7 +91,7 @@ mod tests {
     /// and return a guard that, on drop, cleans up.
     async fn set_up() -> (SocketAddr, impl Drop) {
         // TCP listener
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
 
         // Env + cache delete guard
@@ -100,7 +100,8 @@ mod tests {
 
         // Start Axum server
         let server_handle = tokio::spawn(
-            axum::serve(listener, routes::app(env)).into_future()
+            axum_server::from_tcp(listener).unwrap()
+            .serve(routes::app(env).into_make_service())
         );
 
         // Guard drops server, then cleans up FS
