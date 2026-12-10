@@ -8,16 +8,16 @@ export interface CollectionCoords<T> {
 }
 
 export class FiltersState {
-    readonly suite: MultiSelectState
-    readonly component: MultiSelectState
-    readonly architecture: MultiSelectState
+    readonly sca: CollectionCoords<MultiSelectState> | null
     readonly packageNames = new KeyedArray('')
     readonly sourceAndBinary: boolean = false
     
-    constructor(options: CollectionCoords<readonly string[]>) {
-        this.suite = new MultiSelectState(options.suite)
-        this.component = new MultiSelectState(options.component)
-        this.architecture = new MultiSelectState(options.architecture)
+    constructor(options: CollectionCoords<readonly string[]> | null) {
+        this.sca = options && {
+            suite: new MultiSelectState(options.suite),
+            component: new MultiSelectState(options.component),
+            architecture: new MultiSelectState(options.architecture),
+        }
     }
 
     /**
@@ -25,8 +25,17 @@ export class FiltersState {
      */
     get allFiltersHaveValue(): boolean {
         return (
-            [this.suite, this.component, this.architecture]
-                .every(x => x.anySelected) &&
+            (
+                this.sca == null 
+                || 
+                [
+                    this.sca.suite, 
+                    this.sca.component, 
+                    this.sca.architecture,
+                ].every(x => 
+                    x.anySelected
+                )
+            ) &&
             this.packageNames.items().some(s => s.trim())
         )
     }
@@ -35,21 +44,30 @@ export class FiltersState {
         return {
             __proto__: Object.getPrototypeOf(this),
             ...this,
-            suite: value,
+            sca: {
+                ...this.sca,
+                suite: value
+            },
         }
     }
     withComponent(value: MultiSelectState): this {
         return {
             __proto__: Object.getPrototypeOf(this),
             ...this,
-            component: value,
+            sca: {
+                ...this.sca,
+                component: value,
+            }
         }
     }
     withArchitecture(value: MultiSelectState): this {
         return {
             __proto__: Object.getPrototypeOf(this),
             ...this,
-            architecture: value,
+            sca: {
+                ...this.sca,
+                architecture: value,
+            }
         }
     }
     withPackageNames(value: KeyedArray<string>): this {

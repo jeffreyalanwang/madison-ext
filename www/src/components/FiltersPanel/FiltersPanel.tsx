@@ -8,10 +8,7 @@ import type { TextFieldCollectionInputEvents } from "../TextFieldCollection/Text
 interface FiltersPanelProps extends StateAndSetter<FiltersState>, TextFieldCollectionInputEvents {}
 
 export function FiltersPanel({
-    state: { 
-        suite, component, architecture,
-        packageNames, sourceAndBinary,
-    },
+    state: { sca, packageNames, sourceAndBinary },
     setState,
     getSuggestions,
 }: FiltersPanelProps) {
@@ -41,31 +38,33 @@ export function FiltersPanel({
             </div>
         </fieldset>
 
-        <div className='checkbox-groups'>
-            <CheckboxGroup
-                groupName="Suite"
-                {...StateAndSetter.child(
-                    setState,
-                    suite,
-                    (p, c) => p.withSuite(c),
-                )}
-            />
-            <CheckboxGroup
-                groupName="Component"
-                {...StateAndSetter.child(
-                    setState,
-                    component,
-                    (p, c) => p.withComponent(c),
-                )}
-            />
-            <CheckboxGroup
-                groupName="Architecture"
-                {...StateAndSetter.child(
-                    setState,
-                    architecture,
-                    (p, c) => p.withArchitecture(c),
-                )}
-            />
-        </div>
+        {sca !== null &&
+            <div className='checkbox-groups'>
+                <CheckboxGroup
+                    groupName="Suite"
+                    {...StateAndSetter.child(
+                        setState,
+                        sca.suite,
+                        (p, c) => p.withSuite(c),
+                    )}
+                />
+                <CheckboxGroup
+                    groupName="Component"
+                    {...StateAndSetter.child(
+                        setState,
+                        sca.component,
+                        (p, c) => p.withComponent(c),
+                    )}
+                />
+                <CheckboxGroup
+                    groupName="Architecture"
+                    {...StateAndSetter.child(
+                        setState,
+                        sca.architecture,
+                        (p, c) => p.withArchitecture(c),
+                    )}
+                />
+            </div>
+        }
     </>
 }

@@ -2,20 +2,22 @@ import type { FiltersState } from "../state/FiltersState";
 
 export function query(
     url: URL,
-    { suite, component, architecture, packageNames, sourceAndBinary }: FiltersState,
+    { sca, packageNames, sourceAndBinary }: FiltersState,
 ): URLSearchParams {
     const out = new URLSearchParams();
 
     out.set("url", url.toString());
 
-    for (const selected of suite.selected) {
-        out.append("s", selected);
-    }
-    for (const selected of component.selected) {
-        out.append("c", selected);
-    }
-    for (const selected of architecture.selected) {
-        out.append("a", selected);
+    if (sca !== null) {
+        for (const selected of sca.suite.selected) {
+            out.append("s", selected);
+        }
+        for (const selected of sca.component.selected) {
+            out.append("c", selected);
+        }
+        for (const selected of sca.architecture.selected) {
+            out.append("a", selected);
+        }
     }
 
     for (const selected of packageNames.items()) {

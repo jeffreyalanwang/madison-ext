@@ -69,7 +69,7 @@ export class AppState {
         }
     }
 
-    withLoadedFilters(collections: CollectionCoords<string[]>) {
+    withLoadedFilters(collections: CollectionCoords<string[]> | null) {
         return {
             __proto__: AppState.prototype,
             ...this,
