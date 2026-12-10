@@ -10,6 +10,7 @@ mod common;
 
 use crate::common::{BasicTestEnv, LocalMirrorTestEnv, NVIDIA_QUERY_URL, TEST_QUERY_PACKAGES, TEST_QUERY_URL};
 use futures::StreamExt;
+use macros::string_vec;
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
 use madison_ext::{Args, Deb822Document, Deb822Value, run};
@@ -60,12 +61,12 @@ async fn filters_by_sca() {
     let args = Args {
         url: test.transform_url(TEST_QUERY_URL).to_string(),
         sca: CollectionFilter {
-            suite: vec!["stable".to_string()], 
-            component: vec!["main".to_string()], 
-            architecture: vec!["amd64".to_string()],
+            suite: string_vec!["stable"], 
+            component: string_vec!["main"], 
+            architecture: string_vec!["amd64"],
         },
         packages: PackageFilter {
-            package_names: vec![TEST_QUERY_PACKAGES.iter().map(ToString::to_string).next().unwrap()],
+            package_names: string_vec![TEST_QUERY_PACKAGES.first().unwrap()],
             source_and_binary: false,
         },
     };
@@ -119,12 +120,12 @@ async fn uses_cache_on_second_call() {
     let args = Args {
         url: test.transform_url(TEST_QUERY_URL).to_string(),
         sca: CollectionFilter {
-            suite: vec!["stable".to_string()],
-            component: vec!["main".to_string()],
-            architecture: vec!["amd64".to_string()],
+            suite: string_vec!["stable"],
+            component: string_vec!["main"],
+            architecture: string_vec!["amd64"],
         },
         packages: PackageFilter {
-            package_names: vec![TEST_QUERY_PACKAGES.iter().map(ToString::to_string).next().unwrap()],
+            package_names: string_vec![TEST_QUERY_PACKAGES.first().unwrap()],
             source_and_binary: false,
         },
     };
@@ -158,12 +159,12 @@ async fn returned_packages_include_sca_info() {
     let args = Args {
         url: test.transform_url(TEST_QUERY_URL).to_string(),
         sca: CollectionFilter {
-            suite: vec!["stable".to_string()], 
-            component: vec!["main".to_string()], 
-            architecture: vec!["amd64".to_string()],
+            suite: string_vec!["stable"], 
+            component: string_vec!["main"], 
+            architecture: string_vec!["amd64"],
         },
         packages: PackageFilter {
-            package_names: vec![TEST_QUERY_PACKAGES.iter().map(ToString::to_string).next().unwrap()],
+            package_names: string_vec![TEST_QUERY_PACKAGES.first().unwrap()],
             source_and_binary: false,
         },
     };

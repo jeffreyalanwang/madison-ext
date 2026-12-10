@@ -108,8 +108,8 @@ pub trait AutocompleteFilter<T> {
 pub mod collection_coords {
     #[cfg(feature = "suggest")]
     use super::AutocompleteFilter;
-    use super::Filter;
     use crate::{consts::DISTS, deb822_transform::release::ReleaseFileRef};
+    use super::Filter;
     use std::{array, iter::zip};
 
     #[derive(Debug, Copy, Clone, Default, PartialEq, Eq)]
@@ -295,6 +295,7 @@ pub mod collection_coords {
 
     #[cfg(test)]
     mod tests {
+        use macros::string_vec;
         use super::*;
 
         #[test]
@@ -318,9 +319,9 @@ pub mod collection_coords {
         #[test]
         fn test_filter_match() {
             let filter = CollectionFilter { 
-                suite: vec!["stable".to_string()], 
-                component: vec!["main".to_string()], 
-                architecture: vec!["amd64".to_string()],
+                suite: string_vec!["stable"], 
+                component: string_vec!["main"], 
+                architecture: string_vec!["amd64"],
             };
             let candidate = ReleaseFileRef {
                 hash: "203e1451a4c2e0edf3646a5da3cec2d8".to_string(),
@@ -383,7 +384,7 @@ pub mod package_filter {
                 SuggestibleField::PackageNames(partial_input) => {
                     if let Deb822Value::Str(candidate_value) = candidate_value
                         && any![key == "Package", self.source_and_binary && key == "Source",]
-                        && partial_input.starts_with(partial_input)
+                        && candidate_value.starts_with(partial_input)
                         && !self.package_names.iter().any(|existing_package_name| {
                             partial_input.starts_with(existing_package_name)
                         })

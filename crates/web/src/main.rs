@@ -60,7 +60,7 @@ async fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
     use std::net::SocketAddr;
     use std::sync::LazyLock;
     use futures::StreamExt;

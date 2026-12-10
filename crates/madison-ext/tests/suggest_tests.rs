@@ -4,6 +4,7 @@ mod common;
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 use futures::StreamExt;
+use macros::string_vec;
 use madison_ext::{Args, SuggestibleField, collection_coords, package_filter, run, suggest};
 use madison_ext::collection_coords::CollectionFilter;
 use madison_ext::package_filter::PackageFilter;
@@ -90,9 +91,9 @@ async fn test_suggest_deduplicates_results() {
         Args {
             url: test.transform_url(TEST_QUERY_URL).to_string(),
             sca: CollectionFilter { 
-                suite: vec!["stable".to_owned()], 
-                component: vec!["main".to_owned()],
-                architecture: vec!["amd64".to_owned(), "aarch64".to_owned()],
+                suite: string_vec!["stable"], 
+                component: string_vec!["main"],
+                architecture: string_vec!["amd64", "aarch64"],
             },
             packages: PackageFilter::default(),
         },
@@ -106,7 +107,7 @@ async fn test_suggest_deduplicates_results() {
         let is_new = encountered.insert(s);
         assert!(is_new);
     }
-    assert!(!encountered.is_empty());
+    assert!(encountered.len() > 0);
 }
 
 #[tokio::test]
@@ -115,14 +116,14 @@ async fn test_suggest_respects_max_count() {
     let test = LocalMirrorTestEnv::set_up().await;
 
     // Execute
-    let mut suggestions = suggest::<true>(
+    let suggestions = suggest::<true>(
         &test.run_env,
         Args {
             url: test.transform_url(TEST_QUERY_URL).to_string(),
             sca: CollectionFilter { 
-                suite: vec!["stable".to_owned()], 
-                component: vec!["main".to_owned()],
-                architecture: vec!["amd64".to_owned(), "aarch64".to_owned()],
+                suite: string_vec!["stable"], 
+                component: string_vec!["main"],
+                architecture: string_vec!["amd64", "aarch64"],
             },
             packages: PackageFilter::default(),
         },

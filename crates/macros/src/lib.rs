@@ -17,6 +17,17 @@ pub fn any(input: TokenStream) -> TokenStream {
     }.into()
 }
 
+/// Create a `Vec` from a list of literals that can be converted to `String`.
+#[proc_macro]
+pub fn string_vec(input: TokenStream) -> TokenStream {
+    let values: Punctuated<Expr, token::Comma> = parse_macro_input!(input with Punctuated::parse_terminated);
+    let values: Vec<_> = values.into_iter().collect();
+
+    quote! {
+        vec![ #(#values.to_string()),* ]
+    }.into()
+}
+
 /// Selects the first [Some] value from an ordered list of futures.
 #[proc_macro]
 pub fn filter_select_first(input: TokenStream) -> TokenStream {
